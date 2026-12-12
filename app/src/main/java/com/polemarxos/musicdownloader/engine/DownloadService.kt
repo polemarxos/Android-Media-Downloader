@@ -1,0 +1,211 @@
+package com.polemarxos.musicdownloader.engine
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.polemarxos.musicdownloader.MainActivity
+import com.polemarxos.musicdownloader.R
+import com.polemarxos.musicdownloader.Settings
+import com.yausername.youtubedl_android.YoutubeDL
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Runs the download queue in the background (two songs at a time) with a progress notification. */
+class DownloadService : Service() {
+    companion object {
+        private const val CHANNEL = "downloads"
+        private const val NOTIFY_PROGRESS = 1
+        private const val NOTIFY_DONE = 2
+        private const val PARALLEL = 2
+
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var queueJob: Job? = null
+    private var notifyJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private val doneCountA = java.util.concurrent.atomic.AtomicInteger()
+    private val failCountA = java.util.concurrent.atomic.AtomicInteger()
+    private val doneCount get() = doneCountA.get()
+    private val failCount get() = failCountA.get()
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val notification = progressNotification()
+        ServiceCompat.startForeground(
+            this, NOTIFY_PROGRESS, notification,
+            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
+        )
+        if (queueJob?.isActive != true) {
+            doneCountA.set(0)
+            failCountA.set(0)
+            acquireWakeLock()
+            queueJob = scope.launch { runQueue() }
+        }
+        if (notifyJob?.isActive != true) notifyJob = scope.launch { watchProgress() }
+        return START_NOT_STICKY
+    }
+
+    private suspend fun runQueue() {
+        while (Downloads.hasQueued()) {
+            withContext(Dispatchers.IO) {
+                coroutineScope { repeat(PARALLEL) { launch { worker() } } }
+            }
+        }
+        // Back on the main thread: nothing waits any more, so finish (start() is also handled on main → no race).
+        finish()
+    }
+
+    private suspend fun worker() {
+        val settings = Settings(applicationContext)
+        while (true) {
+            val item = Downloads.claimNext() ?: return
+            val work = File(cacheDir, "downloads/${item.id}")
+            try {
+                val files = Engine.download(item, settings.format, work) { p, line ->
+                    val text = Downloads.describe(line)
+                    Downloads.update(item.id) {
+                        it.copy(progress = if (p >= 0) p / 100f else it.progress, detail = text ?: it.detail)
+                    }
+                }
+                Downloads.update(item.id) { it.copy(detail = "Saving…") }
+                val saved = files.map { MusicStore.save(applicationContext, it, item.folder) }
+                Downloads.update(item.id) {
+                    it.copy(
+                        status = DownloadStatus.Done, progress = 1f, detail = MusicStore.folderLabel(item.folder),
+                        fileUri = saved.first().uri.toString(), fileName = saved.first().name,
+                    )
+                }
+                doneCountA.incrementAndGet()
+            } catch (e: YoutubeDL.CanceledException) {
+                Downloads.update(item.id) { it.copy(status = DownloadStatus.Cancelled, detail = "") }
+            } catch (e: Throwable) {
+                // destroyProcessById can also surface as a normal error: treat it as a cancel.
+                val cancelled = Downloads.items.value.firstOrNull { it.id == item.id }?.status == DownloadStatus.Cancelled
+                if (!cancelled) {
+                    Downloads.update(item.id) {
+                        it.copy(status = DownloadStatus.Failed, error = e.message ?: e.toString(), detail = "")
+                    }
+                    failCountA.incrementAndGet()
+                }
+            } finally {
+                work.deleteRecursively()
+            }
+        }
+    }
+
+    @OptIn(FlowPreview::class)
+    private suspend fun watchProgress() {
+        Downloads.items.sample(1000).collect {
+            if (queueJob?.isActive == true && hasNotificationPermission()) {
+                NotificationManagerCompat.from(this).notify(NOTIFY_PROGRESS, progressNotification())
+            }
+        }
+    }
+
+    private fun finish() {
+        if (doneCount + failCount > 0 && hasNotificationPermission()) {
+            val text = buildString {
+                append(if (doneCount == 1) "1 song saved" else "$doneCount songs saved")
+                append(" to Music/${MusicStore.FOLDER}")
+                if (failCount > 0) append(" · $failCount failed")
+            }
+            val n = NotificationCompat.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_download)
+                .setContentTitle("Downloads finished")
+                .setContentText(text)
+                .setContentIntent(openAppIntent())
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(this).notify(NOTIFY_DONE, n)
+        }
+        releaseWakeLock()
+        notifyJob?.cancel()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun progressNotification(): Notification {
+        val list = Downloads.items.value
+        val running = list.filter { it.status == DownloadStatus.Running }
+        val waiting = list.count { it.status == DownloadStatus.Queued }
+        val left = running.size + waiting
+        val current = running.firstOrNull()
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_download)
+            .setContentTitle(if (left <= 1) "Downloading" else "Downloading · $left songs left")
+            .setContentText(current?.track?.title ?: "Preparing…")
+            .setProgress(100, ((current?.progress ?: 0f) * 100).toInt(), current == null)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(openAppIntent())
+            .build()
+    }
+
+    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
+        this, 0,
+        Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_DOWNLOADS, true)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    private fun hasNotificationPermission() =
+        Build.VERSION.SDK_INT < 33 || NotificationManagerCompat.from(this).areNotificationsEnabled()
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        }
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MusicDownloader:downloads")
+            .apply { acquire(3 * 60 * 60 * 1000L) }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+    }
+
+    override fun onDestroy() {
+        Downloads.cancelAll()
+        releaseWakeLock()
+        scope.cancel()
+        super.onDestroy()
+    }
+}

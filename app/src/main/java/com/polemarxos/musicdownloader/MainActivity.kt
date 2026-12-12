@@ -1,0 +1,59 @@
+package com.polemarxos.musicdownloader
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.content.ContextCompat
+import com.polemarxos.musicdownloader.ui.AppTheme
+import com.polemarxos.musicdownloader.ui.MainScreen
+
+class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_OPEN_DOWNLOADS = "open_downloads"
+    }
+
+    private val vm: MainViewModel by viewModels()
+    private val tab = mutableIntStateOf(0)
+    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContent {
+            AppTheme { MainScreen(vm, tab) }
+        }
+        requestPermissionsIfNeeded()
+        if (savedInstanceState == null) handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        intent ?: return
+        if (intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) tab.intValue = 1
+        if (intent.action == Intent.ACTION_SEND) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+            tab.intValue = 0
+            vm.handleShared(text)
+        }
+    }
+
+    private fun requestPermissionsIfNeeded() {
+        val wanted = buildList {
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            if (Build.VERSION.SDK_INT < 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (wanted.isNotEmpty()) askPermissions.launch(wanted.toTypedArray())
+    }
+}

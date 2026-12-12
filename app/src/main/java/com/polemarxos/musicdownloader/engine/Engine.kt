@@ -1,0 +1,146 @@
+package com.polemarxos.musicdownloader.engine
+
+import android.content.Context
+import android.util.Log
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLException
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** Everything that talks to yt-dlp (bundled Python + ffmpeg) and to Spotify. */
+object Engine {
+    enum class State { Starting, Ready, Failed }
+
+    private val _state = MutableStateFlow(State.Starting)
+    val state: StateFlow<State> = _state
+    var startError: String? = null
+        private set
+
+    private val _version = MutableStateFlow("")
+    val version: StateFlow<String> = _version
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    private const val BROWSER_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+
+    /** yt-dlp updates must not run while it is in use. */
+    private val updateLock = Mutex()
+
+    /** Unpacks Python, yt-dlp and ffmpeg (first start takes a few seconds). Call on a background thread. */
+    fun start(context: Context) {
+        if (_state.value == State.Ready) return
+        try {
+            YoutubeDL.getInstance().init(context)
+            FFmpeg.getInstance().init(context)
+            _version.value = YoutubeDL.getInstance().version(context) ?: ""
+            _state.value = State.Ready
+        } catch (e: Throwable) {
+            Log.e("Engine", "start failed", e)
+            startError = e.message ?: e.toString()
+            _state.value = State.Failed
+        }
+    }
+
+    private suspend fun awaitReady() {
+        val s = state.first { it != State.Starting }
+        if (s == State.Failed) throw IllegalStateException("The download engine could not start: $startError")
+    }
+
+    private suspend fun run(request: YoutubeDLRequest, id: String, progress: ((Float, String) -> Unit)? = null): String {
+        awaitReady()
+        updateLock.withLock { } // if yt-dlp is being updated right now, wait for it to finish
+        try {
+            return YoutubeDL.getInstance().execute(request, id) { p, _, line -> progress?.invoke(p, line) }.out
+        } catch (e: YoutubeDL.CanceledException) {
+            throw e
+        } catch (e: YoutubeDLException) {
+            throw RuntimeException(YtDlpArgs.shortError(e.message), e)
+        }
+    }
+
+    /** Searches YouTube or SoundCloud. */
+    suspend fun search(query: String, source: Source, count: Int = 25): List<Track> = withContext(Dispatchers.IO) {
+        val req = YoutubeDLRequest("${source.searchPrefix}$count:${query.trim()}")
+        req.addOption("--flat-playlist")
+        req.addOption("-J")
+        req.addOption("--no-warnings")
+        Parsers.parseYtDlpJson(run(req, "search-${System.nanoTime()}")).tracks
+    }
+
+    /** Reads what a pasted link contains: one song, or the songs of a playlist / album. */
+    suspend fun readLink(url: String): LinkContent = withContext(Dispatchers.IO) {
+        val spotify = Links.spotify(url)
+        if (spotify != null) return@withContext readSpotify(spotify.first, spotify.second)
+        val req = YoutubeDLRequest(url)
+        req.addOption("--flat-playlist")
+        req.addOption("--no-playlist") // a watch?v=…&list=… link means the one song
+        req.addOption("-J")
+        req.addOption("--no-warnings")
+        Parsers.parseYtDlpJson(run(req, "link-${System.nanoTime()}"), url)
+    }
+
+    private fun readSpotify(type: String, id: String): LinkContent {
+        val req = Request.Builder()
+            .url("https://open.spotify.com/embed/$type/$id")
+            .header("User-Agent", BROWSER_UA)
+            .header("Accept-Language", "en")
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw RuntimeException("Spotify answered ${resp.code} – is the link right and public?")
+            val content = Parsers.parseSpotifyEmbed(resp.body!!.string())
+            if (content.tracks.isEmpty()) throw RuntimeException("No songs found in this Spotify link")
+            return content
+        }
+    }
+
+    /** Downloads one song as audio into [workDir]; returns the audio file(s). */
+    suspend fun download(
+        item: DownloadItem,
+        format: String,
+        workDir: File,
+        progress: (Float, String) -> Unit,
+    ): List<File> = withContext(Dispatchers.IO) {
+        workDir.deleteRecursively()
+        workDir.mkdirs()
+        val req = YoutubeDLRequest(item.track.url)
+        req.addCommands(YtDlpArgs.build(item.track, format, workDir.absolutePath))
+        run(req, item.id, progress)
+        val files = workDir.listFiles().orEmpty()
+            .filter { it.isFile && it.extension.lowercase() in YtDlpArgs.audioExtensions }
+        if (files.isEmpty()) throw RuntimeException("yt-dlp finished but no audio file was made")
+        files
+    }
+
+    fun cancel(id: String) {
+        runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
+    }
+
+    /** Updates yt-dlp to its newest stable version. Returns a short status text. */
+    suspend fun updateYtDlp(context: Context): String = withContext(Dispatchers.IO) {
+        awaitReady()
+        updateLock.withLock {
+            try {
+                val status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
+                _version.value = YoutubeDL.getInstance().version(context) ?: _version.value
+                if (status == YoutubeDL.UpdateStatus.DONE) "Updated to ${_version.value}" else "Already up to date (${_version.value})"
+            } catch (e: Throwable) {
+                "Update failed: ${e.message ?: e}"
+            }
+        }
+    }
+}
