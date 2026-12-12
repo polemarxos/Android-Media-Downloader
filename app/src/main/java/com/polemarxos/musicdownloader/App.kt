@@ -1,7 +1,13 @@
 package com.polemarxos.musicdownloader
 
 import android.app.Application
+import com.polemarxos.musicdownloader.engine.Downloads
 import com.polemarxos.musicdownloader.engine.Engine
+import com.polemarxos.musicdownloader.engine.History
+import com.polemarxos.musicdownloader.engine.Library
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import com.polemarxos.musicdownloader.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -11,8 +17,22 @@ import kotlinx.coroutines.launch
 class App : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
+        // The download list survives app restarts.
+        val historyFile = java.io.File(filesDir, "downloads.json")
+        runCatching { Downloads.restore(History.fromJson(historyFile.readText())) }
+        scope.launch {
+            Downloads.items.drop(1).debounce(1000).collect { items ->
+                runCatching {
+                    val tmp = java.io.File(filesDir, "downloads.json.tmp")
+                    tmp.writeText(History.toJson(items))
+                    tmp.renameTo(historyFile)
+                }
+            }
+        }
+        scope.launch { Library.refresh(this@App) }
         scope.launch {
             Updater.cleanUp(this@App)
             Engine.start(this@App)

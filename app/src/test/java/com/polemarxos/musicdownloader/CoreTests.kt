@@ -174,3 +174,86 @@ class ReleaseNotesTest {
         assertEquals(version, top)
     }
 }
+
+class DupesTest {
+    @Test fun normalize() {
+        assertEquals("rick astley never gonna give you up",
+            com.polemarxos.musicdownloader.engine.Dupes.normalize("Rick Astley - Never Gonna Give You Up (Official Video) [4K Remaster].mp3"))
+        assertEquals("beyonce halo", com.polemarxos.musicdownloader.engine.Dupes.normalize("03. Beyoncé - Halo"))
+        assertEquals("song", com.polemarxos.musicdownloader.engine.Dupes.normalize("Song (feat. Someone)"))
+    }
+
+    @Test fun matchesAcrossSources() {
+        val D = com.polemarxos.musicdownloader.engine.Dupes
+        val file = D.keysFor("Rick Astley - Never Gonna Give You Up (Official Video).mp3", "Rick Astley - Never Gonna Give You Up (Official Video)", "Rick Astley")
+        // YouTube result with only the song name as title, uploader = artist
+        assertTrue(D.same(D.keysFor(Track("u", "Never Gonna Give You Up", "Rick Astley")), file))
+        // Spotify song
+        assertTrue(D.same(D.keysFor(Track("ytsearch1:x", "Never Gonna Give You Up", known = KnownSong("Rick Astley", "Never Gonna Give You Up"))), file))
+        // Topic channel
+        assertTrue(D.same(D.keysFor(Track("u", "Never Gonna Give You Up", "Rick Astley - Topic")), file))
+        // A different song by the same artist
+        assertFalse(D.same(D.keysFor(Track("u", "Together Forever", "Rick Astley")), file))
+        // Live version is a different song
+        assertFalse(D.same(D.keysFor(Track("u", "Never Gonna Give You Up (Live)", "Rick Astley")), file))
+    }
+}
+
+class SilenceTest {
+    private fun res(name: String) = File(javaClass.classLoader!!.getResource(name)!!.toURI()).readText()
+
+    @Test fun cutsBothEnds() {
+        // real ffmpeg output: 2 s silence, 4 s tone, 3 s silence
+        val cut = com.polemarxos.musicdownloader.engine.SilenceTrimmer.plan(res("silencedetect.txt"))!!
+        assertEquals(1.9, cut.start, 0.01)
+        assertEquals(6.1, cut.end, 0.01)
+    }
+
+    @Test fun nothingToCut() {
+        assertNull(com.polemarxos.musicdownloader.engine.SilenceTrimmer.plan(res("silencedetect_none.txt")))
+    }
+
+    @Test fun onlyTrailingSilence() {
+        val out = "  Duration: 00:03:00.00, start: 0\nsilence_start: 170.5\n"
+        val cut = com.polemarxos.musicdownloader.engine.SilenceTrimmer.plan(out)!!
+        assertEquals(0.0, cut.start, 0.001)
+        assertEquals(170.6, cut.end, 0.01)
+    }
+
+    @Test fun pauseInTheMiddleIsKept() {
+        val out = "  Duration: 00:03:00.00\nsilence_start: 60\nsilence_end: 62 | silence_duration: 2\n"
+        assertNull(com.polemarxos.musicdownloader.engine.SilenceTrimmer.plan(out))
+    }
+
+    @Test fun cutKeepsCover() {
+        val a = com.polemarxos.musicdownloader.engine.SilenceTrimmer.cutArgs("in.mp3", "out.mp3",
+            com.polemarxos.musicdownloader.engine.SilenceTrimmer.Cut(1.9, 6.1))
+        assertTrue(a.containsAll(listOf("-map", "0:a", "1:v?", "copy", "attached_pic")))
+        assertEquals("1.900", a[a.indexOf("-ss") + 1])
+    }
+}
+
+class HistoryTest {
+    @Test fun roundTrip() {
+        val H = com.polemarxos.musicdownloader.engine.History
+        val items = listOf(
+            com.polemarxos.musicdownloader.engine.DownloadItem("1", Track("u1", "A", "B", 12.5, "t", KnownSong("x", "y", "z")), "Folder",
+                com.polemarxos.musicdownloader.engine.DownloadStatus.Done, 1f, "Music/Music Downloader", null, "content://m/1", "A.mp3"),
+            com.polemarxos.musicdownloader.engine.DownloadItem("2", Track("u2", "C"), status = com.polemarxos.musicdownloader.engine.DownloadStatus.Running),
+        )
+        val back = H.fromJson(H.toJson(items))
+        assertEquals(items[0], back[0])
+        assertEquals(com.polemarxos.musicdownloader.engine.DownloadStatus.Cancelled, back[1].status)
+        assertTrue(H.fromJson("not json").isEmpty())
+    }
+}
+
+class StreamTest {
+    @Test fun parse() {
+        val s = Parsers.parseStream("""{"url":"https://rr1.googlevideo.com/x","protocol":"https","http_headers":{"User-Agent":"UA","Accept":"*/*"}}""")
+        assertEquals("https://rr1.googlevideo.com/x", s.url)
+        assertEquals("UA", s.headers["User-Agent"])
+        assertFalse(s.isHls)
+        assertTrue(Parsers.parseStream("""{"url":"https://cf-hls-media.sndcdn.com/playlist.m3u8","protocol":"m3u8_native"}""").isHls)
+    }
+}

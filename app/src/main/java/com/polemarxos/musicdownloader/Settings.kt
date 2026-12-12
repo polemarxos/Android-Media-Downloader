@@ -15,6 +15,11 @@ class Settings(context: Context) {
         get() = runCatching { Source.valueOf(p.getString("source", Source.YouTube.name)!!) }.getOrDefault(Source.YouTube)
         set(v) = p.edit().putString("source", v.name).apply()
 
+    /** Cut silence at the start and end of songs. */
+    var trimSilence: Boolean
+        get() = p.getBoolean("trimSilence", true)
+        set(v) = p.edit().putBoolean("trimSilence", v).apply()
+
     /** Check GitHub for a new version of the app when it starts. */
     var checkAppUpdates: Boolean
         get() = p.getBoolean("checkAppUpdates", true)

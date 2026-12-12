@@ -98,4 +98,22 @@ object Parsers {
             known = KnownSong(Links.firstArtist(artistText), title, album),
         )
     }
+
+    /** yt-dlp `-f … -j` output → the chosen format's stream URL and the headers it needs. */
+    fun parseStream(json: String): Engine.Stream {
+        val o = JSONObject(json.trim())
+        var url = o.optString("url")
+        var headers = o.optJSONObject("http_headers")
+        var protocol = o.optString("protocol")
+        val requested = o.optJSONArray("requested_formats")?.optJSONObject(0)
+        if (url.isBlank() && requested != null) {
+            url = requested.optString("url")
+            headers = requested.optJSONObject("http_headers") ?: headers
+            protocol = requested.optString("protocol")
+        }
+        if (!url.startsWith("http")) throw RuntimeException("No playable stream found")
+        val map = mutableMapOf<String, String>()
+        headers?.keys()?.forEach { k -> map[k] = headers.optString(k) }
+        return Engine.Stream(url, map, protocol.contains("m3u8") || url.contains(".m3u8"))
+    }
 }

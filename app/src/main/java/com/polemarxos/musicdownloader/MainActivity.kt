@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels()
     private val tab = mutableIntStateOf(0)
-    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.refreshLibrary() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
     private fun requestPermissionsIfNeeded() {
         val wanted = buildList {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.READ_MEDIA_AUDIO)
+            else add(Manifest.permission.READ_EXTERNAL_STORAGE)
             if (Build.VERSION.SDK_INT < 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (wanted.isNotEmpty()) askPermissions.launch(wanted.toTypedArray())

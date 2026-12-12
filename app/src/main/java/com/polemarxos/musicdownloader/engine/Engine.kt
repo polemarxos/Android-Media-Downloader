@@ -108,6 +108,23 @@ object Engine {
         }
     }
 
+    /** A direct audio stream for listening before downloading. */
+    data class Stream(val url: String, val headers: Map<String, String>, val isHls: Boolean)
+
+    private val streamCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Stream>>()
+
+    suspend fun stream(url: String): Stream = withContext(Dispatchers.IO) {
+        streamCache[url]?.let { (time, s) -> if (System.currentTimeMillis() - time < 30 * 60_000) return@withContext s }
+        val req = YoutubeDLRequest(url)
+        req.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
+        req.addOption("--no-playlist")
+        req.addOption("-j")
+        req.addOption("--no-warnings")
+        val s = Parsers.parseStream(run(req, "play-${System.nanoTime()}"))
+        streamCache[url] = System.currentTimeMillis() to s
+        s
+    }
+
     /** Downloads one song as audio into [workDir]; returns the audio file(s). */
     suspend fun download(
         item: DownloadItem,

@@ -16,12 +16,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Clear
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import com.polemarxos.musicdownloader.engine.Player
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -79,6 +84,14 @@ fun MainScreen(vm: MainViewModel, tab: MutableIntState) {
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
+    // Listening is a preview: stop when the app goes to the background.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { Player.pause() }
+    val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        vm.afterDeleteRequest(it.resultCode == android.app.Activity.RESULT_OK)
+    }
+    LaunchedEffect(vm.deleteRequest) {
+        vm.deleteRequest?.let { deleteLauncher.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
+    }
 
     Scaffold(
         topBar = {
@@ -86,17 +99,19 @@ fun MainScreen(vm: MainViewModel, tab: MutableIntState) {
                 title = { Text(if (tab.intValue == 0) "Music Downloader" else "Downloads") },
                 actions = {
                     IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                        Icon(Icons.Rounded.Settings, contentDescription = "Settings")
                     }
                 },
             )
         },
         bottomBar = {
+          Column {
+            PlayerBar(vm)
             NavigationBar {
                 NavigationBarItem(
                     selected = tab.intValue == 0,
                     onClick = { tab.intValue = 0 },
-                    icon = { Icon(Icons.Filled.Search, null) },
+                    icon = { Icon(Icons.Rounded.Search, null) },
                     label = { Text("Search") },
                 )
                 NavigationBarItem(
@@ -104,23 +119,26 @@ fun MainScreen(vm: MainViewModel, tab: MutableIntState) {
                     onClick = { tab.intValue = 1 },
                     icon = {
                         BadgedBox(badge = { if (active > 0) Badge { Text("$active") } }) {
-                            Icon(Icons.Filled.Download, null)
+                            Icon(Icons.Rounded.Downloading, null)
                         }
                     },
                     label = { Text("Downloads") },
                 )
             }
+          }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            if (tab.intValue == 0) SearchTab(vm) else DownloadsTab()
+            if (tab.intValue == 0) SearchTab(vm) else DownloadsTab(vm)
         }
     }
 
     if (showSettings) SettingsSheet(vm) { showSettings = false }
     vm.collection?.let { CollectionDialog(it, vm) }
     UpdateDialog(vm)
+    DuplicateDialog(vm)
+    DuplicatesFinder(vm)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,7 +147,6 @@ private fun SearchTab(vm: MainViewModel) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val engine by Engine.state.collectAsState()
-    val downloads by Downloads.items.collectAsState()
     val isLink = vm.isLink
 
     Column(Modifier.fillMaxSize()) {
@@ -138,17 +155,17 @@ private fun SearchTab(vm: MainViewModel) {
             onValueChange = { vm.query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             placeholder = { Text("Search songs or paste a link") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
                 if (vm.query.isNotEmpty()) {
-                    IconButton(onClick = { vm.clearQuery() }) { Icon(Icons.Outlined.Clear, "Clear") }
+                    IconButton(onClick = { vm.clearQuery() }) { Icon(Icons.Rounded.Close, "Clear") }
                 } else {
                     IconButton(onClick = {
                         val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                             .primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
                         if (!clip.isNullOrBlank()) vm.handleShared(clip)
                         else vm.message = "The clipboard is empty"
-                    }) { Icon(Icons.Outlined.ContentPaste, "Paste link") }
+                    }) { Icon(Icons.Rounded.ContentPaste, "Paste link") }
                 }
             },
             singleLine = true,
@@ -178,7 +195,7 @@ private fun SearchTab(vm: MainViewModel) {
                     Spacer(Modifier.width(12.dp))
                     Text("Reading link…")
                 } else {
-                    Icon(Icons.Filled.Download, null)
+                    Icon(Icons.Rounded.Download, null)
                     Spacer(Modifier.width(8.dp))
                     Text("Download")
                 }
@@ -207,11 +224,11 @@ private fun SearchTab(vm: MainViewModel) {
             vm.results.isEmpty() && vm.searchedFor != null -> CenterMessage("No results", "Try other words or the other source.")
             vm.results.isEmpty() -> CenterMessage(
                 "Find a song",
-                "Search YouTube or SoundCloud, or paste a YouTube, SoundCloud or Spotify link (songs, playlists, albums). " +
+                "Search YouTube or SoundCloud – tap a song to listen, tap the download icon to save it. Or paste a YouTube, SoundCloud or Spotify link (songs, playlists, albums). " +
                     "You can also share a link to this app.",
                 icon = true,
             )
-            else -> ResultList(vm.results, downloads) { vm.download(it) }
+            else -> ResultList(vm, vm.results)
         }
     }
 }
@@ -229,7 +246,7 @@ internal fun CenterMessage(title: String, text: String?, busy: Boolean = false, 
         }
         if (icon) {
             Icon(
-                Icons.Filled.LibraryMusic, null, Modifier.size(64.dp),
+                Icons.Rounded.LibraryMusic, null, Modifier.size(64.dp),
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
             )
             Spacer(Modifier.height(16.dp))

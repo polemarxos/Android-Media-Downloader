@@ -98,6 +98,10 @@ class DownloadService : Service() {
                         it.copy(progress = if (p >= 0) p / 100f else it.progress, detail = text ?: it.detail)
                     }
                 }
+                if (settings.trimSilence) {
+                    Downloads.update(item.id) { it.copy(detail = "Trimming silence…") }
+                    files.forEach { SilenceTrimmer.trim(applicationContext, it) }
+                }
                 Downloads.update(item.id) { it.copy(detail = "Saving…") }
                 val saved = files.map { MusicStore.save(applicationContext, it, item.folder) }
                 Downloads.update(item.id) {
@@ -128,7 +132,10 @@ class DownloadService : Service() {
     private suspend fun watchProgress() {
         Downloads.items.sample(1000).collect {
             if (queueJob?.isActive == true && hasNotificationPermission()) {
-                NotificationManagerCompat.from(this).notify(NOTIFY_PROGRESS, progressNotification())
+                try {
+                    NotificationManagerCompat.from(this).notify(NOTIFY_PROGRESS, progressNotification())
+                } catch (_: SecurityException) {
+                }
             }
         }
     }
@@ -147,10 +154,14 @@ class DownloadService : Service() {
                 .setContentIntent(openAppIntent())
                 .setAutoCancel(true)
                 .build()
-            NotificationManagerCompat.from(this).notify(NOTIFY_DONE, n)
+            try {
+                NotificationManagerCompat.from(this).notify(NOTIFY_DONE, n)
+            } catch (_: SecurityException) {
+            }
         }
         releaseWakeLock()
         notifyJob?.cancel()
+        (application as com.polemarxos.musicdownloader.App).scope.launch { Library.refresh(applicationContext) }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

@@ -6,7 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.app.PendingIntent
+import android.net.Uri
+import com.polemarxos.musicdownloader.engine.DownloadItem
+import com.polemarxos.musicdownloader.engine.DownloadStatus
 import com.polemarxos.musicdownloader.engine.Downloads
+import com.polemarxos.musicdownloader.engine.Library
+import com.polemarxos.musicdownloader.engine.Player
 import com.polemarxos.musicdownloader.engine.Engine
 import com.polemarxos.musicdownloader.engine.LinkContent
 import com.polemarxos.musicdownloader.engine.Links
@@ -56,6 +62,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var engineUpdating by mutableStateOf(false)
         private set
+
+    var trimSilence by mutableStateOf(settings.trimSilence)
+        private set
+
+    /** "You already have this song" question before downloading. */
+    data class DuplicateQuestion(val track: Track, val existing: String)
+    var duplicate by mutableStateOf<DuplicateQuestion?>(null)
+        private set
+
+    /** Android's "allow deleting these files?" question, for files this app didn't save itself. */
+    var deleteRequest by mutableStateOf<PendingIntent?>(null)
+
+    var showDuplicates by mutableStateOf(false)
 
     var update by mutableStateOf<UpdateState>(UpdateState.None)
         private set
@@ -153,14 +172,83 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         collection = null
     }
 
+    /** Download icon: warns first when the song is already in the music folder or in the list. */
     fun download(track: Track) {
-        Downloads.add(getApplication(), listOf(track))
+        val inList = Downloads.items.value.lastOrNull {
+            it.track.url == track.url && it.status != DownloadStatus.Failed && it.status != DownloadStatus.Cancelled
+        }
+        val copy = Library.findCopy(track)
+        when {
+            inList != null && inList.status != DownloadStatus.Done ->
+                message = "“${track.title}” is already downloading"
+            copy != null -> duplicate = DuplicateQuestion(track, (if (copy.folder.isNotEmpty()) copy.folder + "/" else "") + copy.name)
+            inList != null -> duplicate = DuplicateQuestion(track, inList.fileName ?: track.title)
+            else -> Downloads.add(getApplication(), listOf(track))
+        }
+    }
+
+    fun downloadAnyway() {
+        val d = duplicate ?: return
+        duplicate = null
+        Downloads.add(getApplication(), listOf(d.track))
+    }
+
+    fun dismissDuplicate() {
+        duplicate = null
+    }
+
+    /** Tapping a song plays it (tap again to pause). */
+    fun play(track: Track) = Player.play(getApplication(), track)
+
+    fun playDownload(d: DownloadItem) {
+        val uri = d.fileUri ?: return
+        Player.playFile(getApplication(), Uri.parse(uri), d.track)
+    }
+
+    /** Removes entries from the download list and, if wanted, their files from the phone. */
+    fun deleteDownloads(ids: Set<String>, deleteFiles: Boolean) {
+        val chosen = Downloads.items.value.filter { it.id in ids }
+        Downloads.removeAll(ids)
+        if (!deleteFiles) return
+        val uris = chosen.mapNotNull { it.fileUri }.map { Uri.parse(it) }
+        removeFiles(uris, chosen.size)
+    }
+
+    /** Deletes songs from the music folder (duplicate finder). */
+    fun deleteSongs(uris: List<Uri>) {
+        val keep = uris.map { it.toString() }.toSet()
+        Downloads.removeAll(Downloads.items.value.filter { it.fileUri in keep }.map { it.id }.toSet())
+        removeFiles(uris, uris.size)
+    }
+
+    private fun removeFiles(uris: List<Uri>, count: Int) {
+        if (uris.isEmpty()) return
+        Player.closeIfLocal()
+        viewModelScope.launch {
+            val ask = Library.delete(getApplication(), uris)
+            if (ask != null) deleteRequest = ask
+            else message = if (count == 1) "Deleted 1 song" else "Deleted $count songs"
+        }
+    }
+
+    fun afterDeleteRequest(done: Boolean) {
+        deleteRequest = null
+        viewModelScope.launch { Library.refresh(getApplication()) }
+        message = if (done) "Deleted" else "The files were not deleted"
+    }
+
+    fun refreshLibrary() {
+        viewModelScope.launch { Library.refresh(getApplication()) }
     }
 
     // ---- settings ----
 
     fun changeFormat(f: String) {
         format = f; settings.format = f
+    }
+
+    fun changeTrimSilence(v: Boolean) {
+        trimSilence = v; settings.trimSilence = v
     }
 
     fun changeCheckAppUpdates(v: Boolean) {

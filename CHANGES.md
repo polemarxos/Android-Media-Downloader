@@ -1,5 +1,15 @@
 # Changes
 
+## 1.1.0
+- Tap a song to listen to it before downloading; tap the download icon to download. A small player with a seek bar shows at the bottom.
+- Tap a finished download to play it.
+- Long-press in Downloads to select songs, then delete them from the list and (if you want) from the phone.
+- Duplicate warning: the app tells you when a song is already in your music before downloading it, marks those songs in search results, and leaves them unticked in playlists.
+- "Find duplicates" (Downloads menu) shows songs saved more than once and deletes the extra copies.
+- Silence at the start and end of songs is cut (without re-encoding, no quality loss). Can be turned off in Settings.
+- The download list is kept when the app is closed.
+- Nicer, rounded icons.
+
 ## 1.0.0
 - First version of Music Downloader for Android.
 - Search YouTube or SoundCloud and download songs with one tap.

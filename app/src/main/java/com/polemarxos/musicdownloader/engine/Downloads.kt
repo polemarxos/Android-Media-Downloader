@@ -11,6 +11,11 @@ object Downloads {
     private val _items = MutableStateFlow<List<DownloadItem>>(emptyList())
     val items: StateFlow<List<DownloadItem>> = _items
 
+    /** Restores the list saved by [History] (at app start, before anything is added). */
+    fun restore(items: List<DownloadItem>) {
+        _items.update { if (it.isEmpty()) items else it }
+    }
+
     fun add(context: Context, tracks: List<Track>, folder: String? = null) {
         if (tracks.isEmpty()) return
         val new = tracks.map { DownloadItem(id = UUID.randomUUID().toString(), track = it, folder = folder) }
@@ -72,6 +77,11 @@ object Downloads {
 
     fun remove(id: String) {
         _items.update { list -> list.filterNot { it.id == id && it.status != DownloadStatus.Running } }
+    }
+
+    /** Removes these entries from the list (running ones are left alone). */
+    fun removeAll(ids: Set<String>) {
+        _items.update { list -> list.filterNot { it.id in ids && it.status != DownloadStatus.Running } }
     }
 
     fun clearFinished() {

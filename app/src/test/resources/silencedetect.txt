@@ -1,0 +1,5 @@
+  Duration: 00:00:09.04, start: 0.025057, bitrate: 64 kb/s
+[silencedetect @ 0x55e9a83ae5c0] silence_start: 0
+[silencedetect @ 0x55e9a83ae5c0] silence_end: 2.00005 | silence_duration: 2.00005
+[silencedetect @ 0x55e9a83ae5c0] silence_start: 6
+[silencedetect @ 0x55e9a83ae5c0] silence_end: 9 | silence_duration: 3

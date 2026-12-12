@@ -1,10 +1,9 @@
 package com.polemarxos.musicdownloader.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,47 +20,72 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.polemarxos.musicdownloader.MainViewModel
 import com.polemarxos.musicdownloader.engine.DownloadItem
 import com.polemarxos.musicdownloader.engine.DownloadStatus
 import com.polemarxos.musicdownloader.engine.Downloads
+import com.polemarxos.musicdownloader.engine.Library
 import com.polemarxos.musicdownloader.engine.Links
+import com.polemarxos.musicdownloader.engine.Player
 import com.polemarxos.musicdownloader.engine.Track
 
 @Composable
-fun Thumb(url: String?, size: Int = 56) {
+fun Thumb(url: String?, size: Int = 56, overlay: (@Composable () -> Unit)? = null) {
     Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape(10.dp))
+        Modifier.size(size.dp).clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Filled.MusicNote, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (url != null) {
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        if (overlay != null) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                overlay()
+            }
         }
     }
 }
@@ -69,37 +93,49 @@ fun Thumb(url: String?, size: Int = 56) {
 private fun subtitle(t: Track) =
     listOf(t.uploader, Links.formatDuration(t.durationSeconds)).filter { it.isNotBlank() }.joinToString(" · ")
 
+/** Search results: tap = listen, download icon = download. */
 @Composable
-fun ResultList(results: List<Track>, downloads: List<DownloadItem>, onDownload: (Track) -> Unit) {
+fun ResultList(vm: MainViewModel, results: List<Track>) {
+    val downloads by Downloads.items.collectAsState()
+    val library by Library.songs.collectAsState()
+    val player by Player.state.collectAsState()
     LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
         items(results) { t ->
             val state = downloads.lastOrNull { it.track.url == t.url }?.status
+            val inLibrary = remember(library, t) { Library.findCopy(t) != null }
+            val current = player.track?.url == t.url && !player.local
             Row(
                 Modifier.fillMaxWidth()
-                    .clickable(enabled = state == null || state == DownloadStatus.Failed || state == DownloadStatus.Cancelled) { onDownload(t) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .background(if (current) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else Color.Transparent)
+                    .clickable { vm.play(t) }
+                    .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Thumb(t.thumbnail)
+                Thumb(t.thumbnail, overlay = if (!current) null else ({
+                    when {
+                        player.loading -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
+                        player.playing -> Icon(Icons.Rounded.GraphicEq, "Playing", tint = Color.White)
+                        else -> Icon(Icons.Rounded.PlayArrow, "Paused", tint = Color.White)
+                    }
+                }))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val sub = subtitle(t)
-                    if (sub.isNotEmpty()) {
-                        Text(
-                            sub, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                    if (sub.isNotEmpty()) Small(sub)
+                    if (inLibrary || state == DownloadStatus.Done) {
+                        Text("In your music", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     when (state) {
                         DownloadStatus.Queued, DownloadStatus.Running ->
                             CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                        DownloadStatus.Done ->
-                            Icon(Icons.Filled.CheckCircle, "Downloaded", tint = MaterialTheme.colorScheme.primary)
-                        else -> IconButton(onClick = { onDownload(t) }) {
-                            Icon(Icons.Filled.Download, "Download", tint = MaterialTheme.colorScheme.primary)
+                        DownloadStatus.Done -> IconButton(onClick = { vm.download(t) }) {
+                            Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        else -> IconButton(onClick = { vm.download(t) }) {
+                            Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -108,55 +144,157 @@ fun ResultList(results: List<Track>, downloads: List<DownloadItem>, onDownload: 
     }
 }
 
+/** Downloads: tap a finished song to play it; long-press to select songs and delete them. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DownloadsTab() {
+fun DownloadsTab(vm: MainViewModel) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val items by Downloads.items.collectAsState()
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val validSelection = selected.filter { id -> items.any { it.id == id } }.toSet()
+    val selecting = validSelection.isNotEmpty()
+
     if (items.isEmpty()) {
-        CenterMessage("No downloads yet", "Songs you download are saved to Music/Music Downloader.")
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { vm.showDuplicates = true }) { Text("Find duplicates") }
+            }
+            CenterMessage("No downloads yet", "Songs you download are saved to Music/Music Downloader.", icon = true)
+        }
         return
     }
     val failed = items.count { it.status == DownloadStatus.Failed }
     val finished = items.count { it.status != DownloadStatus.Queued && it.status != DownloadStatus.Running }
     val active = items.size - finished
+    val selectable = items.filter { it.status != DownloadStatus.Running && it.status != DownloadStatus.Queued }
+
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (active > 0) TextButton(onClick = { Downloads.cancelAll() }) { Text("Cancel all") }
-            if (failed > 0) TextButton(onClick = { Downloads.retryFailed(context) }) { Text("Retry failed") }
-            if (finished > 0) TextButton(onClick = { Downloads.clearFinished() }) { Text("Clear finished") }
+        Surface(color = if (selecting) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
+            Row(
+                Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selecting) {
+                    IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Stop selecting") }
+                    Text("${validSelection.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = { selected = selectable.map { it.id }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Select all") }
+                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, "Delete") }
+                } else {
+                    Text(
+                        "Long-press to select", Modifier.weight(1f).padding(start = 12.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (active > 0) TextButton(onClick = { Downloads.cancelAll() }) { Text("Cancel all") }
+                    if (failed > 0) TextButton(onClick = { Downloads.retryFailed(context) }) { Text("Retry failed") }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (selectable.isNotEmpty()) DropdownMenuItem(text = { Text("Select all") }, onClick = {
+                                menu = false; selected = selectable.map { it.id }.toSet()
+                            })
+                            DropdownMenuItem(text = { Text("Find duplicates") }, onClick = { menu = false; vm.showDuplicates = true })
+                            if (finished > 0) DropdownMenuItem(text = { Text("Clear finished from list") }, onClick = {
+                                menu = false; Downloads.clearFinished()
+                            })
+                        }
+                    }
+                }
+            }
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(items.asReversed(), key = { it.id }) { d -> DownloadRow(d) }
+            items(items.asReversed(), key = { it.id }) { d ->
+                val canSelect = d.status != DownloadStatus.Running && d.status != DownloadStatus.Queued
+                val isSelected = d.id in validSelection
+                val toggle = { selected = if (isSelected) validSelection - d.id else validSelection + d.id }
+                DownloadRow(
+                    d = d,
+                    selecting = selecting,
+                    selected = isSelected,
+                    modifier = Modifier.combinedClickable(
+                        onClick = {
+                            when {
+                                selecting -> if (canSelect) toggle()
+                                d.status == DownloadStatus.Done -> vm.playDownload(d)
+                            }
+                        },
+                        onLongClick = {
+                            if (canSelect) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                toggle()
+                            }
+                        },
+                    ),
+                    onRetry = { Downloads.retry(context, d.id) },
+                    onCancel = { Downloads.cancel(d.id) },
+                    onPlay = { vm.playDownload(d) },
+                )
+            }
         }
+    }
+
+    if (confirmDelete) {
+        val chosen = items.filter { it.id in validSelection }
+        val withFiles = chosen.count { it.fileUri != null }
+        var alsoFiles by remember { mutableStateOf(true) }
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            icon = { Icon(Icons.Rounded.DeleteOutline, null) },
+            title = { Text(if (chosen.size == 1) "Delete 1 song?" else "Delete ${chosen.size} songs?") },
+            text = {
+                Column {
+                    Text("They are removed from this list.")
+                    if (withFiles > 0) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { alsoFiles = !alsoFiles },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = alsoFiles, onCheckedChange = { alsoFiles = it })
+                            Text("Also delete the music files from the phone ($withFiles)")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    vm.deleteDownloads(validSelection, alsoFiles && withFiles > 0)
+                    selected = emptySet()
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
     }
 }
 
 @Composable
-private fun DownloadRow(d: DownloadItem) {
-    val context = LocalContext.current
-    val open = {
-        d.fileUri?.let { uri ->
-            try {
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), "audio/*")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                )
-            } catch (_: ActivityNotFoundException) {
-            }
-        }
-        Unit
-    }
+private fun DownloadRow(
+    d: DownloadItem,
+    selecting: Boolean,
+    selected: Boolean,
+    modifier: Modifier,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    val player by Player.state.collectAsState()
+    val current = player.local && player.track?.url == d.track.url
     Row(
-        Modifier.fillMaxWidth()
-            .clickable(enabled = d.status == DownloadStatus.Done) { open() }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier.fillMaxWidth()
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) else Color.Transparent)
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Thumb(d.track.thumbnail, 48)
+        Thumb(
+            d.track.thumbnail, 48,
+            overlay = when {
+                selected -> ({ Icon(Icons.Rounded.CheckCircle, "Selected", tint = Color.White) })
+                current && player.playing -> ({ Icon(Icons.Rounded.GraphicEq, "Playing", tint = Color.White) })
+                else -> null
+            },
+        )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -180,23 +318,27 @@ private fun DownloadRow(d: DownloadItem) {
             }
         }
         Spacer(Modifier.width(4.dp))
-        when (d.status) {
+        if (selecting) {
+            Spacer(Modifier.size(48.dp))
+        } else when (d.status) {
             DownloadStatus.Queued, DownloadStatus.Running ->
-                IconButton(onClick = { Downloads.cancel(d.id) }) { Icon(Icons.Outlined.Close, "Cancel") }
-            DownloadStatus.Done ->
-                IconButton(onClick = open) { Icon(Icons.Filled.PlayArrow, "Play", tint = MaterialTheme.colorScheme.primary) }
-            DownloadStatus.Failed, DownloadStatus.Cancelled -> Row {
-                if (d.status == DownloadStatus.Failed) {
-                    Icon(Icons.Filled.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
-                }
-                IconButton(onClick = { Downloads.retry(context, d.id) }) { Icon(Icons.Outlined.Refresh, "Retry") }
+                IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, "Cancel") }
+            DownloadStatus.Done -> IconButton(onClick = { if (current) Player.toggle() else onPlay() }) {
+                Icon(
+                    if (current && player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    "Play", tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            DownloadStatus.Failed, DownloadStatus.Cancelled -> Row(verticalAlignment = Alignment.CenterVertically) {
+                if (d.status == DownloadStatus.Failed) Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)
+                IconButton(onClick = onRetry) { Icon(Icons.Rounded.Refresh, "Retry") }
             }
         }
     }
 }
 
 @Composable
-private fun Small(text: String) {
+internal fun Small(text: String) {
     if (text.isBlank()) return
     Text(
         text, style = MaterialTheme.typography.bodySmall,

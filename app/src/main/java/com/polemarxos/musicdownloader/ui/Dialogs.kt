@@ -39,6 +39,7 @@ import com.polemarxos.musicdownloader.MainViewModel
 import com.polemarxos.musicdownloader.UpdateState
 import com.polemarxos.musicdownloader.engine.Engine
 import com.polemarxos.musicdownloader.engine.LinkContent
+import com.polemarxos.musicdownloader.engine.Library
 import com.polemarxos.musicdownloader.engine.MusicStore
 import com.polemarxos.musicdownloader.update.Updater
 
@@ -74,6 +75,9 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+            Text("Music", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            SwitchRow("Trim silence at the start and end", vm.trimSilence, vm::changeTrimSilence)
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
             Text("Updates", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             SwitchRow("Check for app updates on start", vm.checkAppUpdates, vm::changeCheckAppUpdates)
@@ -120,7 +124,9 @@ private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Uni
 /** Playlist / album link: pick the songs to download. */
 @Composable
 fun CollectionDialog(content: LinkContent, vm: MainViewModel) {
-    val selected = remember(content) { mutableStateListOf(*Array(content.tracks.size) { true }) }
+    // Songs already in the music folder start unticked and are marked.
+    val existing = remember(content) { content.tracks.map { Library.findCopy(it) != null } }
+    val selected = remember(content) { mutableStateListOf(*Array(content.tracks.size) { !existing[it] }) }
     val count = selected.count { it }
     AlertDialog(
         onDismissRequest = { vm.dismissCollection() },
@@ -130,6 +136,11 @@ fun CollectionDialog(content: LinkContent, vm: MainViewModel) {
                 Text(
                     "${content.tracks.size} songs · saved to ${MusicStore.folderLabel(content.title)}",
                     style = MaterialTheme.typography.bodySmall,
+                )
+                val have = existing.count { it }
+                if (have > 0) Text(
+                    if (have == 1) "1 song is already in your music and is unticked." else "$have songs are already in your music and are unticked.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { for (i in selected.indices) selected[i] = true }) { Text("All") }
@@ -144,8 +155,9 @@ fun CollectionDialog(content: LinkContent, vm: MainViewModel) {
                             Checkbox(checked = selected[i], onCheckedChange = { selected[i] = it })
                             Column {
                                 Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (t.uploader.isNotBlank()) Text(
-                                    t.uploader, style = MaterialTheme.typography.bodySmall,
+                                val sub = listOf(t.uploader, if (existing[i]) "In your music" else "").filter { it.isNotBlank() }.joinToString(" · ")
+                                if (sub.isNotBlank()) Text(
+                                    sub, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
