@@ -203,7 +203,7 @@ object Online {
 
     private fun fetch(url: String): String? = runCatching {
         Engine.http.newCall(
-            Request.Builder().url(url).header("User-Agent", "MusicDownloader-Android (github.com/polemarxos/Android-Music-Downloader)").build()
+            Request.Builder().url(url).header("User-Agent", "MediaDownloader-Android (github.com/polemarxos/Android-Media-Downloader)").build()
         ).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
     }.getOrNull()
 }

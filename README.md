@@ -2,17 +2,31 @@
 
 # Media Downloader for Android
 
-A simple video and music downloader for Android, the little brother of [Music Downloader for Windows](https://github.com/polemarxos/Music-Downloader).
+Search, play and download **music and videos** on your phone: YouTube, YouTube Music, SoundCloud, Spotify links and [many more sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). The little brother of [Music Downloader for Windows](https://github.com/polemarxos/Music-Downloader).
 
-- **Search** YouTube or SoundCloud and tap a song to download it.
-- **Paste or share a link** – YouTube, SoundCloud or **Spotify** (songs, playlists, albums). Spotify songs are found on YouTube and saved with the right artist and title. For playlists you can pick which songs you want.
-- Saves **MP3, M4A or Opus** with cover art and tags to `Music/Media Downloader` (videos in `Movies/Media Downloader`) (each playlist in its own folder), where every music player finds them.
-- Downloads keep going in the background with a notification.
+<p align="center">
+  <img src="store/screenshots/1.png" width="23%" alt="Search with songs and videos">
+  <img src="store/screenshots/2.png" width="23%" alt="A pasted Spotify playlist">
+  <img src="store/screenshots/3.png" width="23%" alt="Downloads">
+  <img src="store/screenshots/settings.png" width="23%" alt="Settings">
+</p>
+
+## Features
+
+- **One search** for songs (YouTube Music) and videos (YouTube), with **All · Songs · Videos** filters and "Load more".
+- **Tap to play**: songs play in the music player at the bottom (also in the background and from the notification); videos open full-screen with picture and sound. Tap ⬇ to download.
+- **Download as music or video**: MP3, M4A or Opus with cover art, album info and lyrics, or MP4 video up to the quality you choose, with optional compression (H.264 / H.265) and subtitles.
+- **Paste or share a link**: YouTube, SoundCloud, **Spotify** songs, albums and playlists (found on YouTube with the right artist and title) and every other site yt-dlp supports. Listen first, then download all or only the songs you pick.
+- **Chapters**: long videos and mixes show their chapters; play from any chapter or download only the chapters you tick, as separate songs or videos.
+- **Downloads list**: several downloads at once, resume after closing the app, retry, select and delete, Wi-Fi only.
+- **Duplicates**: warns before downloading a song you already have and finds duplicate files.
+- **Edit tags**, trim silence, follow playlists, search history, light/dark theme and accent colours.
+- **Saves where every player finds it**: songs in `Music/Media Downloader`, videos in `Movies/Media Downloader` (each playlist in its own folder), or everything in `Download`.
 - **Updates itself**: when a new version is released, the app shows what's new, downloads the APK inside the app (with a progress bar) and opens the installer. The download engine (yt-dlp) keeps itself up to date too.
 
 ## Install
 
-Download the APK from the [latest release](https://github.com/polemarxos/Android-Music-Downloader/releases/latest):
+Download the APK from the [latest release](../../releases/latest):
 
 | File | For |
 |---|---|
@@ -21,11 +35,11 @@ Download the APK from the [latest release](https://github.com/polemarxos/Android
 | `MusicDownloader.apk` | every phone (bigger download) |
 | `MusicDownloader-x86_64.apk` | emulators, Chromebooks |
 
-Open the file on your phone and allow installing from your browser / file manager when Android asks. Android 7.0 or newer.
+Open the file on your phone and allow installing from your browser / file manager when Android asks. Android 7.0 or newer. It's also in the Agora app store (Applications tab).
 
 ## How it works
 
-The app bundles [yt-dlp](https://github.com/yt-dlp/yt-dlp) with Python and ffmpeg through [youtubedl-android](https://github.com/JunkFood02/youtubedl-android). Spotify playlists are read from Spotify's public embed page (up to 100 songs), no account needed.
+The app bundles [yt-dlp](https://github.com/yt-dlp/yt-dlp) with Python and ffmpeg through [youtubedl-android](https://github.com/JunkFood02/youtubedl-android). Playback uses Media3 / ExoPlayer. Spotify playlists are read from Spotify's public embed page (up to 100 songs), no account needed. Lyrics come from LRCLIB, album info and covers from the iTunes Search API.
 
 ## Building
 
@@ -37,20 +51,26 @@ APKs end up in `app/build/outputs/apk/release/`. Kotlin + Jetpack Compose, Andro
 
 ### Releases
 
-The version is `appVersion` in `app/build.gradle.kts`. Bump it and add a section to `CHANGES.md` (a test checks they match). Pushing that to `main` builds, tests and publishes the GitHub release with the APKs – installed apps then offer the update.
+The version is `appVersion` in `app/build.gradle.kts` and `appVersionCode` goes up by exactly 1 every release. Bump both and add a section to `CHANGES.md` (a test checks they match). Pushing that to `main` builds, tests and publishes the GitHub release with the APKs – installed apps then offer the update.
+
+The app looks for updates under `polemarxos/Android-Media-Downloader` first and then `polemarxos/Android-Music-Downloader`, so renaming this repository doesn't break self-updates.
 
 ### Signing
 
 All APKs must be signed with the same key, otherwise Android refuses to install an update over the old version. The build uses `keystore/release.jks` from this repository. To use a private key instead, add these repository secrets (Settings → Secrets and variables → Actions): `SIGNING_KEYSTORE_BASE64` (the .jks file, base64), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`. Note that switching keys means everyone has to uninstall once and install the new APK.
 
-## Note
+### Screenshots
 
-Only download what you have the right to download.
+The screenshots are rendered from the real screens on the JVM (Robolectric + Roborazzi):
+`./gradlew testDebugUnitTest -Pscreenshots --tests '*StoreScreenshots*'` → `store/screenshots/`.
+`--tests '*LayoutCheck*'` renders every screen and dialog on a small phone with large text to catch overlapping text (run it separately).
 
 ### Agora store
 
 Every release is also published to the Agora app store (Applications tab):
 `python3 tools/publish_agora.py --store <BoardGames-Android clone> --apk <arm64 release APK>`.
 It updates only this app's files there (APK, icon, screenshots, changelog, source zip, its apps.json entry).
-The versionCode (`appVersionCode` in `app/build.gradle.kts`) goes up by exactly 1 with every release.
-Store screenshots are rendered from the real screens: `./gradlew testDebugUnitTest -Pscreenshots --tests '*StoreScreenshots*'`.
+
+## Note
+
+Only download what you have the right to download.

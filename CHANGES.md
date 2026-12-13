@@ -1,5 +1,8 @@
 # Changes
 
+## 1.5.3
+- Updates keep working if the app's GitHub page gets a new name ("Android-Media-Downloader").
+
 ## 1.5.2
 - The app is now called Media Downloader.
 - Settings → Save to: the choices are now "Music & Movies folders" (songs in Music, videos in Movies) and "Downloads folder", so it's clear where each goes.

@@ -20,26 +20,45 @@ import kotlin.coroutines.coroutineContext
  * manager) into its own cache, checked, and then handed to the system installer.
  */
 object Updater {
-    const val REPO = "polemarxos/Android-Music-Downloader"
+    /**
+     * The GitHub repository, newest name first. If the repository is renamed (or not yet), the next name
+     * is tried; GitHub also redirects an old name to the new one, so older versions keep updating.
+     */
+    val REPOS = listOf("polemarxos/Android-Media-Downloader", "polemarxos/Android-Music-Downloader")
+
+    /** The name that answered last (for the About link). */
+    @Volatile var REPO: String = REPOS.last()
+        private set
     val currentVersion: String get() = BuildConfig.VERSION_NAME
 
     data class Update(val version: String, val notes: String, val apk: Versions.Asset, val pageUrl: String)
 
     /** The newer release, or null when this is the newest version. Throws on network errors. */
     suspend fun check(): Update? = withContext(Dispatchers.IO) {
+        for (repo in REPOS) {
+            try {
+                return@withContext check(repo).also { REPO = repo }
+            } catch (_: RepoMissing) {
+            }
+        }
+        null // no release found under any name
+    }
+
+    private class RepoMissing : RuntimeException()
+
+    private fun check(repo: String): Update? {
         val req = Request.Builder()
-            .url("https://api.github.com/repos/$REPO/releases/latest")
+            .url("https://api.github.com/repos/$repo/releases/latest")
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "MusicDownloader-Android/$currentVersion")
+            .header("User-Agent", "MediaDownloader-Android/$currentVersion")
             .build()
         Engine.http.newCall(req).execute().use { resp ->
-            if (resp.code == 404) return@withContext null // no release yet
+            if (resp.code == 404) throw RepoMissing() // no such repository (name) or no release yet
             if (!resp.isSuccessful) throw RuntimeException("GitHub answered ${resp.code}")
             val release = Versions.parseRelease(resp.body!!.string())
-            if (!Versions.isNewer(release.version, currentVersion)) return@withContext null
-            val apk = Versions.pickApk(release.assets, Build.SUPPORTED_ABIS.toList())
-                ?: return@withContext null
-            Update(release.version, Versions.shortNotes(release.notes), apk, release.pageUrl)
+            if (!Versions.isNewer(release.version, currentVersion)) return null
+            val apk = Versions.pickApk(release.assets, Build.SUPPORTED_ABIS.toList()) ?: return null
+            return Update(release.version, Versions.shortNotes(release.notes), apk, release.pageUrl)
         }
     }
 
@@ -52,9 +71,9 @@ object Updater {
             dir.deleteRecursively()
             dir.mkdirs()
             val part = File(dir, "update.apk.part")
-            val target = File(dir, "MusicDownloader-${update.version}.apk")
+            val target = File(dir, "MediaDownloader-${update.version}.apk")
             val req = Request.Builder().url(update.apk.url)
-                .header("User-Agent", "MusicDownloader-Android/$currentVersion").build()
+                .header("User-Agent", "MediaDownloader-Android/$currentVersion").build()
             Engine.http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) throw RuntimeException("Download failed (${resp.code})")
                 val body = resp.body!!
