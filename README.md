@@ -53,7 +53,7 @@ APKs end up in `app/build/outputs/apk/release/`. Kotlin + Jetpack Compose, Andro
 
 The version is `appVersion` in `app/build.gradle.kts` and `appVersionCode` goes up by exactly 1 every release. Bump both and add a section to `CHANGES.md` (a test checks they match). Pushing that to `main` builds, tests and publishes the GitHub release with the APKs – installed apps then offer the update.
 
-The app looks for updates under `polemarxos/Android-Media-Downloader` first and then `polemarxos/Android-Music-Downloader`, so renaming this repository doesn't break self-updates.
+This repository was called `Android-Music-Downloader` until December 2026. GitHub forwards the old name here, so older versions of the app still find their updates; since 1.5.3 the app asks for `polemarxos/Android-Media-Downloader` directly (and falls back to the old name).
 
 ### Signing
 
