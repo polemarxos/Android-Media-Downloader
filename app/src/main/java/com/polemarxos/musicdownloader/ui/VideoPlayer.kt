@@ -61,15 +61,34 @@ fun VideoPlayer(vm: MainViewModel, source: VideoSource, onClose: () -> Unit) {
     val player = remember(source) { ExoPlayer.Builder(context).build().apply { playWhenReady = true } }
     var loading by remember(source) { mutableStateOf(source is VideoSource.Web) }
     var error by remember(source) { mutableStateOf<String?>(null) }
-    DisposableEffect(player) { onDispose { player.release() } }
+    // YouTube refused the link (expired, or made by an older engine): once, get a fresh one and try again.
+    var attempt by remember(source) { mutableStateOf(0) }
+    DisposableEffect(player) {
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
+                if (source is VideoSource.Web && attempt == 0) {
+                    loading = true
+                    attempt = 1
+                } else {
+                    error = e.errorCodeName
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener); player.release() }
+    }
 
-    LaunchedEffect(source) {
+    LaunchedEffect(source, attempt) {
         when (source) {
             is VideoSource.File -> {
                 player.setMediaItem(MediaItem.fromUri(source.uri))
                 player.prepare()
             }
             is VideoSource.Web -> try {
+                if (attempt > 0) {
+                    Engine.forget(source.track.url)
+                    Engine.updateYtDlp(context.applicationContext)
+                }
                 val s = Engine.videoStream(source.track.url)
                 val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
                     .setDefaultRequestProperties(s.headers).apply { s.headers["User-Agent"]?.let { setUserAgent(it) } }
@@ -78,6 +97,7 @@ fun VideoPlayer(vm: MainViewModel, source: VideoSource, onClose: () -> Unit) {
                 val video = factory.createMediaSource(item(s.videoUrl))
                 player.setMediaSource(if (s.audioUrl != null) MergingMediaSource(video, factory.createMediaSource(item(s.audioUrl))) else video)
                 player.prepare()
+                player.play()
                 loading = false
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

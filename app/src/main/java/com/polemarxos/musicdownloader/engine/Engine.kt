@@ -1,5 +1,6 @@
 package com.polemarxos.musicdownloader.engine
 
+import kotlinx.coroutines.launch
 import android.content.Context
 import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
@@ -67,8 +68,23 @@ object Engine {
     /** yt-dlp's cache (YouTube player code, solved signatures). Without it every run starts from zero – slow. */
     private var cacheDir: String? = null
 
+    /** Completed once the start-up engine check is done (or skipped), so nothing runs with an outdated yt-dlp. */
+    val startupCheck = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    /** Drops the saved stream links of [url] (after YouTube refused one). */
+    fun forget(url: String) {
+        infoCache.remove(url)
+        videoCache.remove(url)
+    }
+
+    private fun forgetAll() {
+        infoCache.clear()
+        videoCache.clear()
+    }
+
     private suspend fun run(request: YoutubeDLRequest, id: String, progress: ((Float, String) -> Unit)? = null): String {
         awaitReady()
+        kotlinx.coroutines.withTimeoutOrNull(30_000) { startupCheck.await() }
         cacheDir?.let { request.addOption("--cache-dir", it) }
         updateLock.withLock { } // if yt-dlp is being updated right now, wait for it to finish
         try {
@@ -180,9 +196,12 @@ object Engine {
     val infoVersion = MutableStateFlow(0)
 
     fun cachedInfo(url: String): Info? =
-        infoCache[url]?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000 }?.second
+        infoCache[url]?.takeIf { System.currentTimeMillis() - it.first < LINK_LIFE }?.second
 
-    /** Stream + chapters of a song (cached 30 min; a second caller for the same song waits for the first). */
+    /** YouTube's stream links work for about 6 hours; keep them 4 (an expired one is fetched again by itself). */
+    private const val LINK_LIFE = 4 * 3600_000L
+
+    /** Stream + chapters of a song (cached; a second caller for the same song waits for the first). */
     suspend fun info(url: String): Info = withContext(Dispatchers.IO) {
         cachedInfo(url)?.let { return@withContext it }
         infoLocks.getOrPut(url) { Mutex() }.withLock {
@@ -208,8 +227,18 @@ object Engine {
 
     private val videoCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, VideoStream>>()
 
+    private fun cachedVideo(url: String): VideoStream? =
+        videoCache[url]?.takeIf { System.currentTimeMillis() - it.first < LINK_LIFE }?.second
+
+    /** Picture + sound for watching (cached; a second caller for the same video waits for the first). */
     suspend fun videoStream(url: String): VideoStream = withContext(Dispatchers.IO) {
-        videoCache[url]?.let { (t, v) -> if (System.currentTimeMillis() - t < 30 * 60_000) return@withContext v }
+        cachedVideo(url)?.let { return@withContext it }
+        videoLocks.getOrPut(url) { Mutex() }.withLock { cachedVideo(url) ?: videoStreamNow(url) }
+    }
+
+    private val videoLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    private suspend fun videoStreamNow(url: String): VideoStream {
         val req = YoutubeDLRequest(url)
         // Up to 720p H.264 + AAC: plays smoothly on every phone without using much data.
         req.addOption("-f", "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b")
@@ -226,18 +255,26 @@ object Engine {
                 infoVersion.value++
             }
         }
-        v
+        return v
     }
 
     /** Looks up the first songs of a list in the background, so tapping them plays right away. */
-    suspend fun prefetch(tracks: List<Track>, watch: (Track) -> Boolean = { false }) {
-        for (t in tracks) {
-            if (watch(t)) {
-                if (videoCache[t.url] == null) runCatching { videoStream(t.url) }
-            } else if (cachedInfo(t.url) == null) {
-                runCatching { info(t.url) }
+    suspend fun prefetch(tracks: List<Track>, watch: (Track) -> Boolean = { false }) = coroutineScope {
+        // Two at a time: the first results are ready sooner, without slowing the phone down.
+        val todo = tracks.filter { if (watch(it)) cachedVideo(it.url) == null else cachedInfo(it.url) == null }
+        val queue = kotlinx.coroutines.channels.Channel<Track>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        todo.forEach { queue.trySend(it) }
+        queue.close()
+        repeat(2) {
+            launch {
+                for (t in queue) runCatching { warm(t, watch(t)) }
             }
         }
+    }
+
+    /** Gets [t] ready to play (also when the finger touches it, before the tap is finished). */
+    suspend fun warm(t: Track, watch: Boolean) {
+        if (watch) videoStream(t.url) else info(t.url)
     }
 
     /** Downloads one song as audio into [workDir]; returns the audio file(s). */
@@ -277,7 +314,12 @@ object Engine {
             try {
                 val status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
                 _version.value = YoutubeDL.getInstance().version(context) ?: _version.value
-                if (status == YoutubeDL.UpdateStatus.DONE) "Updated to ${_version.value}" else "Already up to date (${_version.value})"
+                if (status == YoutubeDL.UpdateStatus.DONE) {
+                    forgetAll() // links from the old version may be refused
+                    "Updated to ${_version.value}"
+                } else {
+                    "Already up to date (${_version.value})"
+                }
             } catch (e: Throwable) {
                 "Update failed: ${e.message ?: e}"
             }

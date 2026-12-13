@@ -51,11 +51,16 @@ class App : Application() {
         scope.launch {
             Updater.cleanUp(this@App)
             Engine.start(this@App)
-            // YouTube changes often; a fresh yt-dlp (checked once a day) keeps downloads working.
+            // YouTube changes often: check for a newer yt-dlp on every start (it downloads only when there is one).
+            // Searches, playing and downloads wait for this check (at most 30 s) so they never use an outdated one.
             val settings = Settings(this@App)
-            if (settings.updateEngine && System.currentTimeMillis() - settings.lastEngineUpdate > 24 * 3600_000L) {
-                val result = Engine.updateYtDlp(this@App)
-                if (!result.startsWith("Update failed")) settings.lastEngineUpdate = System.currentTimeMillis()
+            try {
+                if (settings.updateEngine) {
+                    val result = Engine.updateYtDlp(this@App)
+                    if (!result.startsWith("Update failed")) settings.lastEngineUpdate = System.currentTimeMillis()
+                }
+            } finally {
+                Engine.startupCheck.complete(Unit)
             }
             if (settings.autoSync) com.polemarxos.musicdownloader.engine.Followed.syncAll(this@App)
         }

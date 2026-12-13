@@ -213,7 +213,7 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                     item {
                         Section("Updates") {
                             Toggle(Icons.Rounded.SystemUpdate, "Check for app updates", "When the app starts", vm.checkAppUpdates, vm::changeCheckAppUpdates)
-                            Toggle(Icons.Rounded.SettingsSuggest, "Keep the download engine up to date", "yt-dlp – needed when YouTube changes",
+                            Toggle(Icons.Rounded.SettingsSuggest, "Keep the download engine up to date", "Checked when the app starts (yt-dlp) – needed when YouTube changes",
                                 vm.updateEngine, vm::changeUpdateEngine)
                             SettingRow(Icons.Rounded.SystemUpdate, if (vm.update is UpdateState.Checking) "Checking…" else "Check for updates now",
                                 "You have ${Updater.currentVersion}") { vm.checkForUpdates(manual = true) }

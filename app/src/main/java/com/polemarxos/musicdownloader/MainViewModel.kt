@@ -85,8 +85,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun prefetch(tracks: List<Track>) {
         prefetchJob?.cancel()
         prefetchJob = viewModelScope.launch {
-            Engine.prefetch(tracks.take(5)) { videoTap == "watch" && isVideoTrack(it) }
+            Engine.prefetch(tracks.take(10)) { willWatch(it) }
         }
+    }
+
+    /** Tapping [t] opens the video player (otherwise the music player). */
+    private fun willWatch(t: Track) = videoTap == "watch" && isVideoTrack(t)
+
+    /** Finger down on a result: start getting it ready before the tap is even finished. */
+    fun warm(t: Track) {
+        viewModelScope.launch { runCatching { Engine.warm(t, willWatch(t)) } }
     }
     /** A one-time message for the snackbar. */
     var message by mutableStateOf<String?>(null)
@@ -248,6 +256,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "videos" -> allResults.filterNot { isSong(it) }
             else -> allResults
         }
+        prefetch(results) // the list on screen changed: get its first ones ready
     }
 
     fun changeFilter(f: String) {

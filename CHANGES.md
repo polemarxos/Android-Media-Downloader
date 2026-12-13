@@ -1,5 +1,10 @@
 # Changes
 
+## 1.6.1
+- Fixed: songs and videos could not play after moving to the new app ("Can't play this song"). The download engine is now checked for updates every time the app starts, and searching, playing and downloading wait for that check.
+- Faster playing: the first 10 results of the list you're looking at (also after switching All / Songs / Videos) are prepared in the background, two at a time; a result starts getting ready the moment your finger touches it; and prepared songs stay ready for 4 hours instead of 30 minutes.
+- If YouTube refuses a song or video while playing, the app gets a fresh link and tries again by itself.
+
 ## 1.6.0
 - New package name: com.polemarxos.mediadownloader (use this as the external downloader in ReVanced / Morphe).
 - If you had the previous version, the app asks you once to install the new app. Your settings, downloads list and followed playlists move along, and your songs and videos stay where they are. Afterwards it offers to remove the old copy.

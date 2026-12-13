@@ -97,6 +97,16 @@ object Player {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val t = _state.value.track
+                // YouTube refused the link (expired, or made by an older engine): once, get a fresh one and try again.
+                val ctx = appContext
+                if (!queueLocal && t != null && ctx != null && retriedUrl != t.url &&
+                    error.errorCode in PlaybackException.ERROR_CODE_IO_UNSPECIFIED..PlaybackException.ERROR_CODE_IO_UNSPECIFIED + 999
+                ) {
+                    retriedUrl = t.url
+                    load(ctx, t, p.currentPosition.coerceAtLeast(0), fresh = true)
+                    return
+                }
                 _state.value = _state.value.copy(loading = false, playing = false, error = "Can't play this song (${error.errorCodeName})")
             }
         })
@@ -124,6 +134,17 @@ object Player {
             if (startMs > 0) { seekTo(startMs); exo?.play() } else toggle()
             return
         }
+        retriedUrl = null
+        load(context, track, startMs, fresh = s.track?.url == track.url && s.error != null)
+    }
+
+    private var appContext: Context? = null
+    /** The song already retried once after an error (so a broken one doesn't loop). */
+    private var retriedUrl: String? = null
+
+    /** [fresh] = forget the saved link and make sure the engine is up to date first. */
+    private fun load(context: Context, track: Track, startMs: Long, fresh: Boolean) {
+        appContext = context.applicationContext
         loadJob?.cancel()
         exo?.stop()
         queue = listOf(track)
@@ -131,6 +152,10 @@ object Player {
         _state.value = State(track = track, loading = true)
         loadJob = scope.launch {
             try {
+                if (fresh) {
+                    Engine.forget(track.url)
+                    Engine.updateYtDlp(context.applicationContext)
+                }
                 val st = Engine.stream(track.url)
                 val http = httpFactory(st.headers)
                 val item = MediaItem.Builder().setUri(st.url).setMediaMetadata(metadata(track))

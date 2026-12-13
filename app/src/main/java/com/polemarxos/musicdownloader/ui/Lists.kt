@@ -1,5 +1,8 @@
 package com.polemarxos.musicdownloader.ui
 
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -164,6 +167,10 @@ fun ResultList(vm: MainViewModel, results: List<Track>, videos: Boolean = false,
                                 else -> Color.Transparent
                             }
                         )
+                        // Finger down: start getting it ready, so it plays sooner when the tap ends.
+                        .pointerInput(t.url) {
+                            awaitEachGesture { awaitFirstDown(requireUnconsumed = false); vm.warm(t) }
+                        }
                         .combinedClickable(
                             onClick = { if (selecting) toggle() else vm.tap(t) },
                             onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); toggle() },

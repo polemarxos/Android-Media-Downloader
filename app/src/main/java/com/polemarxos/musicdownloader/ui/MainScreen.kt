@@ -269,7 +269,7 @@ private fun SearchTab(vm: MainViewModel) {
             )
             vm.results.isEmpty() -> CenterMessage(
                 "Find music or videos",
-                "Type above to search YouTube Music and YouTube. Tap a result to listen, ⬇ to download, long-press to pick several. " +
+                "Type above to search YouTube Music and YouTube. Tap a result to play it, ⬇ to download it as music or video, long-press to pick several. " +
                     "Links can also be shared straight to this app.",
                 icon = true,
             )
