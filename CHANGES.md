@@ -1,5 +1,9 @@
 # Changes
 
+## 1.6.3
+- Songs and videos now start almost instantly: the app asks YouTube for the stream directly (one quick request) instead of starting the download engine, which needed several seconds every time. The engine is still used when that doesn't work, and for downloads.
+- Chapters of long videos are added a moment after playing starts.
+
 ## 1.6.2
 - Much faster playing: songs and videos are now looked up the quick way (one request to YouTube instead of downloading its web page and player code); if that doesn't work for a song, the app falls back to the full way by itself.
 - The song you tap comes first: background look-ups pause until it plays, and look-ups that are no longer needed (after a new search or filter) are really stopped instead of slowing the phone down.

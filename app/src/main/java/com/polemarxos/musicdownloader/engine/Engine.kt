@@ -52,6 +52,7 @@ object Engine {
             YoutubeDL.getInstance().init(context)
             FFmpeg.getInstance().init(context)
             _version.value = YoutubeDL.getInstance().version(context) ?: ""
+            YtDirect.refresh(context)
             _state.value = State.Ready
         } catch (e: Throwable) {
             Log.e("Engine", "start failed", e)
@@ -76,6 +77,60 @@ object Engine {
         infoCache.remove(url)
         videoCache.remove(url)
         fullLookup += url // the quick way failed for this one: use yt-dlp's full way next time
+    }
+
+    // ---- Instant playing without yt-dlp (YtDirect); yt-dlp stays the fallback ----
+
+    private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    private fun direct(url: String): YtDirect.Player? {
+        if (url in fullLookup) return null
+        val id = YtDirect.videoId(url) ?: return null
+        return try {
+            YtDirect.player(id)
+        } catch (e: Throwable) {
+            Log.w("Engine", "direct look-up failed for $url: ${e.message}")
+            null
+        }
+    }
+
+    private fun directInfo(url: String): Info? {
+        val p = direct(url) ?: return null
+        val a = p.audio() ?: return null
+        return remember(url, Info(Stream(a.url, p.headers, false), emptyList(), p.durationSeconds, p.title))
+    }
+
+    private fun directVideo(url: String): VideoStream? {
+        val p = direct(url) ?: return null
+        val v = p.video() ?: return null
+        val muxed = "mp4a" in v.mime || "opus" in v.mime
+        val a = if (muxed) null else p.audio() ?: return null
+        val vs = VideoStream(v.url, a?.url, p.headers, false)
+        videoCache[url] = System.currentTimeMillis() to vs
+        if (cachedInfo(url) == null) {
+            remember(url, Info(Stream((a ?: v).url, p.headers, false), emptyList(), p.durationSeconds, p.title))
+        }
+        return vs
+    }
+
+    /** Caches a direct look-up; long videos get their chapters from yt-dlp afterwards, in the background. */
+    private fun remember(url: String, i: Info): Info {
+        infoCache[url] = System.currentTimeMillis() to i
+        infoVersion.value++
+        if ((i.durationSeconds ?: 0.0) >= 6 * 60) {
+            background.launch {
+                kotlinx.coroutines.delay(2_000) // let the song start first
+                runCatching {
+                    val full = lookup(url, "bestaudio[ext=m4a]/bestaudio/best", "chapters", Parsers::parseInfo) { true }.second
+                    if (full.chapters.isNotEmpty()) {
+                        val cur = cachedInfo(url) ?: i
+                        infoCache[url] = System.currentTimeMillis() to cur.copy(chapters = full.chapters)
+                        infoVersion.value++
+                    }
+                }
+            }
+        }
+        return i
     }
 
     /** Links the quick way didn't work for (see [quickArgs]). */
@@ -255,6 +310,7 @@ object Engine {
         cachedInfo(url)?.let { return@withContext it }
         infoLocks.getOrPut(url) { Mutex() }.withLock {
             cachedInfo(url)?.let { return@withLock it }
+            directInfo(url)?.let { return@withLock it }
             val i = lookup(url, "bestaudio[ext=m4a]/bestaudio/best", "info", Parsers::parseInfo) { it.stream.url.isNotBlank() }.second
             infoCache[url] = System.currentTimeMillis() to i
             infoVersion.value++
@@ -281,6 +337,7 @@ object Engine {
     private val videoLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
 
     private suspend fun videoStreamNow(url: String): VideoStream {
+        directVideo(url)?.let { return it }
         // Up to 720p H.264 + AAC: plays smoothly on every phone without using much data.
         val (out, v) = lookup(
             url, "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b", "watch",
@@ -352,6 +409,7 @@ object Engine {
             try {
                 val status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
                 _version.value = YoutubeDL.getInstance().version(context) ?: _version.value
+                YtDirect.refresh(context)
                 if (status == YoutubeDL.UpdateStatus.DONE) {
                     forgetAll() // links from the old version may be refused
                     "Updated to ${_version.value}"

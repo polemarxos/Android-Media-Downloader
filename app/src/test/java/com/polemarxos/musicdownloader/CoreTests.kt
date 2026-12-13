@@ -535,3 +535,53 @@ class QuickLookupTest {
         assertFalse(Links.isYouTube("https://notyoutube.com/watch"))
     }
 }
+
+class DirectTest {
+    @Test fun readsClientFromYtDlpSource() {
+        val src = """
+            'android_vr': {
+                'INNERTUBE_CONTEXT': {
+                    'client': {
+                        'clientName': 'ANDROID_VR',
+                        'clientVersion': '1.71.26',
+                        'deviceMake': 'Oculus',
+                        'deviceModel': 'Quest 3',
+                        'androidSdkVersion': 32,
+                        'userAgent': 'com.google.android.apps.youtube.vr.oculus/1.71.26 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+                        'osName': 'Android',
+                        'osVersion': '12L',
+                    },
+                },
+        """
+        val c = com.polemarxos.musicdownloader.engine.YtDirect.parseClient(src)!!
+        assertEquals("1.71.26", c.version)
+        assertTrue(c.userAgent.contains("1.71.26"))
+        assertEquals(32, c.sdk)
+    }
+
+    @Test fun videoIds() {
+        val d = com.polemarxos.musicdownloader.engine.YtDirect
+        assertEquals("2dPu30bg8vE", d.videoId("https://youtu.be/2dPu30bg8vE"))
+        assertEquals("abcdefghijk", d.videoId("https://music.youtube.com/watch?v=abcdefghijk&si=x"))
+        assertEquals("abcdefghijk", d.videoId("https://www.youtube.com/shorts/abcdefghijk"))
+        assertNull(d.videoId("ytsearch1:artist - title audio"))
+    }
+
+    @Test fun picksStreams() {
+        val json = """{"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"T","lengthSeconds":"200"},
+          "streamingData":{"formats":[{"url":"https://v/18","mimeType":"video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"","bitrate":500000,"height":360}],
+          "adaptiveFormats":[
+            {"url":"https://v/137","mimeType":"video/mp4; codecs=\"avc1.640028\"","bitrate":4000000,"height":1080},
+            {"url":"https://v/136","mimeType":"video/mp4; codecs=\"avc1.4d401f\"","bitrate":2000000,"height":720},
+            {"url":"https://v/247","mimeType":"video/webm; codecs=\"vp9\"","bitrate":1500000,"height":720},
+            {"signatureCipher":"s=x","mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":999999},
+            {"url":"https://v/140","mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":130000},
+            {"url":"https://v/251","mimeType":"audio/webm; codecs=\"opus\"","bitrate":160000}]}}"""
+        val p = com.polemarxos.musicdownloader.engine.YtDirect.parsePlayer(json, "UA")!!
+        assertEquals("https://v/140", p.audio()!!.url)
+        assertEquals("https://v/136", p.video()!!.url)
+        assertEquals(200.0, p.durationSeconds!!, 0.1)
+        assertEquals("UA", p.headers["User-Agent"])
+        assertNull(com.polemarxos.musicdownloader.engine.YtDirect.parsePlayer("""{"playabilityStatus":{"status":"LOGIN_REQUIRED"}}""", "UA"))
+    }
+}

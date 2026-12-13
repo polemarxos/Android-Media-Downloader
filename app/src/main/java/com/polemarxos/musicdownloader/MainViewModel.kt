@@ -85,7 +85,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun prefetch(tracks: List<Track>) {
         prefetchJob?.cancel()
         prefetchJob = viewModelScope.launch {
-            Engine.prefetch(tracks.take(8)) { willWatch(it) }
+            Engine.prefetch(tracks.take(10)) { willWatch(it) }
         }
     }
 
