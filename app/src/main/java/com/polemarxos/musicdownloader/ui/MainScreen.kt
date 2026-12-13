@@ -101,7 +101,7 @@ fun MainScreen(vm: MainViewModel, tab: MutableIntState) {
             TopAppBar(
                 title = {
                     androidx.compose.foundation.text.BasicText(
-                        when (tab.intValue) { 0 -> "Music/Video Downloader"; 1 -> "Downloads"; else -> "Playlists" },
+                        when (tab.intValue) { 0 -> "Media Downloader"; 1 -> "Downloads"; else -> "Playlists" },
                         maxLines = 1,
                         style = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(

@@ -1,12 +1,12 @@
 <img src="docs/icon.png" width="96" align="right" alt="">
 
-# Music/Video Downloader for Android
+# Media Downloader for Android
 
-A simple music downloader for Android, the little brother of [Music Downloader for Windows](https://github.com/polemarxos/Music-Downloader).
+A simple video and music downloader for Android, the little brother of [Music Downloader for Windows](https://github.com/polemarxos/Music-Downloader).
 
 - **Search** YouTube or SoundCloud and tap a song to download it.
 - **Paste or share a link** – YouTube, SoundCloud or **Spotify** (songs, playlists, albums). Spotify songs are found on YouTube and saved with the right artist and title. For playlists you can pick which songs you want.
-- Saves **MP3, M4A or Opus** with cover art and tags to `Music/Music Downloader` (each playlist in its own folder), where every music player finds them.
+- Saves **MP3, M4A or Opus** with cover art and tags to `Music/Media Downloader` (videos in `Movies/Media Downloader`) (each playlist in its own folder), where every music player finds them.
 - Downloads keep going in the background with a notification.
 - **Updates itself**: when a new version is released, the app shows what's new, downloads the APK inside the app (with a progress bar) and opens the installer. The download engine (yt-dlp) keeps itself up to date too.
 

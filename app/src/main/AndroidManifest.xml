@@ -10,12 +10,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- To find songs already in Music/Music Downloader (duplicate check), also after a reinstall. -->
+    <!-- To find songs already in the app's music folder (duplicate check), also after a reinstall. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
-    <!-- Only needed on Android 9 and older to save into the Music folder. -->
+    <!-- Only needed on Android 9 and older to save into the Music and Movies folders. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"

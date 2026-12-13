@@ -9,23 +9,30 @@ import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
 
-/** Puts finished songs into the phone's Music/Music Downloader folder, where every music player finds them. */
+/** Puts finished songs into Music/<folder> and videos into Movies/<folder>, where every player finds them. */
 object MusicStore {
     /** "Music" or "Download" (set from Settings at start and when changed). */
     @Volatile var base: String = "Music"
-    /** The folder inside [base], "Music Downloader" by default. */
-    @Volatile var folder: String = "Music Downloader"
+    /** The folder inside [base]. */
+    @Volatile var folder: String = DEFAULT_FOLDER
+
+    const val DEFAULT_FOLDER = "Media Downloader"
+    /** The default folder of versions before 1.5.2; songs saved there still count (duplicates, Downloads list). */
+    const val OLD_FOLDER = "Music Downloader"
 
     val FOLDER: String get() = folder
 
     private val baseDir: String
         get() = if (base == "Download") Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_MUSIC
 
-    /** e.g. "Music/Music Downloader/My Playlist". */
+    /** e.g. "Music/Media Downloader/My Playlist". */
     fun folderLabel(sub: String?) = "$baseDir/$folder" + (sub?.let { "/" + Links.safeName(it) } ?: "")
 
     /** The relative path pattern of everything this app saves (for MediaStore queries). */
     val relativeRoot: String get() = "$baseDir/$folder/"
+
+    /** Every folder whose songs belong to this app: the current one and the old default. */
+    val relativeRoots: List<String> get() = listOf(relativeRoot, "$baseDir/$OLD_FOLDER/").distinct()
 
     data class Saved(val uri: Uri, val name: String)
 

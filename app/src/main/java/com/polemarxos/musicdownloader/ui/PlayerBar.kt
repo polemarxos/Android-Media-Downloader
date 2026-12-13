@@ -147,7 +147,7 @@ fun DuplicateDialog(vm: MainViewModel) {
     )
 }
 
-/** Finds the same song saved more than once in Music/Music Downloader. Extra copies are pre-selected. */
+/** Finds the same song saved more than once in the music folder. Extra copies are pre-selected. */
 @Composable
 fun DuplicatesFinder(vm: MainViewModel) {
     if (!vm.showDuplicates) return

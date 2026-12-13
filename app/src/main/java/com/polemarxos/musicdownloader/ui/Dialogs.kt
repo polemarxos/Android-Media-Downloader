@@ -81,7 +81,7 @@ fun UpdateDialog(vm: MainViewModel) {
                     is UpdateState.Ready -> {
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "Downloaded. Tap Install – if Android asks, allow Music Downloader to install updates.",
+                            "Downloaded. Tap Install – if Android asks, allow Media Downloader to install updates.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }

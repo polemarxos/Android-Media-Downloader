@@ -1,5 +1,10 @@
 # Changes
 
+## 1.5.2
+- The app is now called Media Downloader.
+- Settings → Save to: the choices are now "Music & Movies folders" (songs in Music, videos in Movies) and "Downloads folder", so it's clear where each goes.
+- New downloads go to Music/Media Downloader and Movies/Media Downloader. Songs you already have in the old "Music Downloader" folder still count for duplicate checks and the Downloads list. If you picked your own folder name, nothing changes.
+
 ## 1.5.1
 - Tapping a video now shows the video (picture and sound, up to 720p) in a full-screen player instead of only playing the sound. From there you can download it or switch to "Listen only".
 - Songs still play in the music player at the bottom.

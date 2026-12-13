@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Publishes the current version of Music Downloader to the Agora app store
+Publishes the current version of Media Downloader to the Agora app store
 (private repo polemarxos/BoardGames-Android, "Applications" tab).
 
     python3 tools/publish_agora.py --store /path/to/BoardGames-Android --apk path/to/arm64.apk
@@ -116,7 +116,7 @@ def main():
 
     # apps.json: only this app's entry
     listing = {
-        "title": "Music/Video Downloader",
+        "title": "Media Downloader",
         "genre": "Music & video downloader",
         "mode": "Online",
         "description": "Search YouTube and YouTube Music, listen, and download music (MP3, M4A, Opus, with album covers and lyrics) "
@@ -168,9 +168,9 @@ def main():
             elif p != "apps.json":
                 sh("git", "checkout", "--", p, cwd=store)
         return
-    sh("git", "commit", "-m", f"Music/Video Downloader {name}", cwd=store)
+    sh("git", "commit", "-m", f"Media Downloader {name}", cwd=store)
     sh("git", "push", cwd=store)
-    print(f"Published Music/Video Downloader {name} ({code})")
+    print(f"Published Media Downloader {name} ({code})")
 
 
 if __name__ == "__main__":

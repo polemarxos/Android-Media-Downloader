@@ -1,5 +1,8 @@
 package com.polemarxos.musicdownloader.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.selection.selectable
+import com.polemarxos.musicdownloader.engine.Links
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -155,7 +158,7 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                         Section("Downloads") {
                             Choice(Icons.Rounded.Download, "Download button", downloadTypes, vm.downloadType, vm::changeDownloadType)
                             SettingRow(Icons.Rounded.Folder, "Save to",
-                                "Music: ${MusicStore.folderLabel(null)}\nVideos: ${MusicStore.videoFolderLabel(null)}") { folderDialog = true }
+                                "Songs: ${MusicStore.folderLabel(null)}\nVideos: ${MusicStore.videoFolderLabel(null)}") { folderDialog = true }
                             Toggle(Icons.Rounded.Wifi, "Only on Wi-Fi", "Wait for Wi-Fi before downloading", vm.wifiOnly, vm::changeWifiOnly)
                             Choice(Icons.Rounded.Layers, "Downloads at the same time", parallel, vm.parallelDownloads, vm::changeParallelDownloads)
                         }
@@ -217,7 +220,7 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                     }
                     item {
                         Section("About") {
-                            SettingRow(Icons.Rounded.Info, "Music/Video Downloader ${Updater.currentVersion}", "github.com/${Updater.REPO}") {
+                            SettingRow(Icons.Rounded.Info, "Media Downloader ${Updater.currentVersion}", "github.com/${Updater.REPO}") {
                                 uri.openUri("https://github.com/${Updater.REPO}")
                             }
                             SettingRow(Icons.AutoMirrored.Rounded.QueueMusic, "Only download what you have the right to download", null) { }
@@ -300,27 +303,37 @@ private fun <T> Choice(icon: ImageVector, title: String, options: List<Opt<T>>, 
 }
 
 @Composable
-private fun FolderDialog(vm: MainViewModel, onClose: () -> Unit) {
+internal fun FolderDialog(vm: MainViewModel, onClose: () -> Unit) {
     var base by remember { mutableStateOf(vm.baseFolder) }
     var name by remember { mutableStateOf(vm.folderName) }
-    val n = name.trim().ifEmpty { "Music Downloader" }
+    val n = Links.safeName(name.ifBlank { MusicStore.DEFAULT_FOLDER })
     AlertDialog(
         onDismissRequest = onClose,
         icon = { Icon(Icons.Rounded.Folder, null) },
         title = { Text("Save to") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf("Music", "Download").forEachIndexed { i, b ->
-                        SegmentedButton(selected = base == b, onClick = { base = b }, shape = SegmentedButtonDefaults.itemShape(i, 2)) {
-                            Text("$b folder")
+                listOf(
+                    Triple("Music", "Music & Movies folders", "Songs in Music, videos in Movies"),
+                    Triple("Download", "Downloads folder", "Songs and videos together in Download"),
+                ).forEach { (b, label, hint) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                            .selectable(selected = base == b, onClick = { base = b }, role = androidx.compose.ui.semantics.Role.RadioButton)
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = base == b, onClick = null, modifier = Modifier.padding(horizontal = 8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
                 OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Folder name") },
                     modifier = Modifier.fillMaxWidth())
                 Text(
-                    if (base == "Download") "Music: Download/$n\nVideos: Download/$n/Videos" else "Music: Music/$n\nVideos: Movies/$n",
+                    if (base == "Download") "Songs: Download/$n\nVideos: Download/$n/Videos" else "Songs: Music/$n\nVideos: Movies/$n",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text("Playlists get their own folder inside it.", style = MaterialTheme.typography.bodySmall,

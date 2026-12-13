@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** The songs already in Music/Music Downloader: duplicate checks, the duplicate finder and deleting. */
+/** The songs already in this app's music folder (and the old "Music Downloader" one): duplicate checks, the duplicate finder and deleting. */
 object Library {
     data class Song(
         val uri: Uri,
@@ -57,16 +57,18 @@ object Library {
         else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         @Suppress("DEPRECATION")
         val pathCol = if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
-        val pattern = if (Build.VERSION.SDK_INT >= 29) MusicStore.relativeRoot + "%" else "%/" + MusicStore.relativeRoot + "%"
+        val roots = MusicStore.relativeRoots
+        val patterns = roots.map { if (Build.VERSION.SDK_INT >= 29) "$it%" else "%/$it%" }
         val cols = arrayOf(
             MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST, MediaStore.MediaColumns.SIZE, MediaStore.Audio.Media.DURATION, pathCol,
         )
-        context.contentResolver.query(collection, cols, "$pathCol LIKE ?", arrayOf(pattern), null)?.use { c ->
+        context.contentResolver.query(collection, cols, patterns.joinToString(" OR ") { "$pathCol LIKE ?" }, patterns.toTypedArray(), null)?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 val path = c.getString(6) ?: ""
-                val folder = path.substringAfter("${MusicStore.FOLDER}/", "").substringBeforeLast('/', "")
+                val root = roots.firstOrNull { path.contains(it) } ?: roots[0]
+                val folder = path.substringAfter(root, "").substringBeforeLast('/', "")
                     .let { if (Build.VERSION.SDK_INT >= 29) it.trimEnd('/') else it }
                 out += Song(
                     uri = ContentUris.withAppendedId(collection, id),

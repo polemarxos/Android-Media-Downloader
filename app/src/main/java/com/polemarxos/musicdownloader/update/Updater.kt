@@ -87,7 +87,7 @@ object Updater {
             val info = context.packageManager.getPackageArchiveInfo(part.absolutePath, 0)
             if (info == null || info.packageName != context.packageName) {
                 part.delete()
-                throw RuntimeException("The downloaded file is not a Music Downloader APK")
+                throw RuntimeException("The downloaded file is not a Media Downloader APK")
             }
             part.renameTo(target)
             progress(1f)

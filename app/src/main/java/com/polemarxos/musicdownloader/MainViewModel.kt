@@ -676,7 +676,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun changeAutoSync(v: Boolean) { autoSync = v; settings.autoSync = v }
 
     fun changeFolder(base: String, name: String) {
-        val clean = Links.safeName(name.ifBlank { "Music Downloader" })
+        val clean = Links.safeName(name.ifBlank { MusicStore.DEFAULT_FOLDER })
         baseFolder = base; folderName = clean
         settings.baseFolder = base; settings.folderName = clean
         MusicStore.base = base

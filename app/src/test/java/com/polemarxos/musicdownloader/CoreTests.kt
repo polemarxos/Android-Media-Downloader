@@ -238,7 +238,7 @@ class HistoryTest {
         val H = com.polemarxos.musicdownloader.engine.History
         val items = listOf(
             com.polemarxos.musicdownloader.engine.DownloadItem("1", Track("u1", "A", "B", 12.5, "t", KnownSong("x", "y", "z")), "Folder",
-                com.polemarxos.musicdownloader.engine.DownloadStatus.Done, 1f, "Music/Music Downloader", null, "content://m/1", "A.mp3"),
+                com.polemarxos.musicdownloader.engine.DownloadStatus.Done, 1f, "Music/Media Downloader", null, "content://m/1", "A.mp3"),
             com.polemarxos.musicdownloader.engine.DownloadItem("2", Track("u2", "C"), status = com.polemarxos.musicdownloader.engine.DownloadStatus.Running),
         )
         val back = H.fromJson(H.toJson(items))

@@ -111,7 +111,7 @@ class Settings(context: Context) {
         set(v) = p.edit().putString("baseFolder", v).apply()
 
     var folderName: String
-        get() = p.getString("folderName", "Music Downloader") ?: "Music Downloader"
+        get() = p.getString("folderName", null) ?: com.polemarxos.musicdownloader.engine.MusicStore.DEFAULT_FOLDER
         set(v) = p.edit().putString("folderName", v).apply()
 
     /** Sync followed playlists when the app starts. */

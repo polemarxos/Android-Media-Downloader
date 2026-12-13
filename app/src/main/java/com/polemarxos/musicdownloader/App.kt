@@ -38,7 +38,7 @@ class App : Application() {
         }
         scope.launch {
             Library.refresh(this@App)
-            // Once: add the songs already in Music/Music Downloader that the list doesn't know
+            // Once: add the songs already in the music folder that the list doesn't know
             // (1.0.0 didn't save the list, so it was empty after updating).
             val settings = Settings(this@App)
             if (!settings.libraryImported && Library.songs.value.isNotEmpty()) {

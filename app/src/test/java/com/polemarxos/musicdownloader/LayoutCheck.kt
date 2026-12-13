@@ -105,11 +105,11 @@ class LayoutCheck {
     @Test fun b05_downloads() {
         Player.showPreview(Player.State())
         Downloads.restore(listOf(
-            DownloadItem("1", results[0], status = DownloadStatus.Done, progress = 1f, detail = "Music/Music Downloader/My Very Long Playlist Folder Name", fileUri = "c://1"),
+            DownloadItem("1", results[0], status = DownloadStatus.Done, progress = 1f, detail = "Music/Media Downloader/My Very Long Playlist Folder Name", fileUri = "c://1"),
             DownloadItem("2", results[2], status = DownloadStatus.Failed, error = "ERROR: This video is not available in your country because the uploader has not made it available. " + long),
             DownloadItem("3", results[1], status = DownloadStatus.Running, progress = 0.4f, detail = "Song 3 of 12: finding cover & lyrics…"),
             DownloadItem("4", results[1], status = DownloadStatus.Queued, video = true),
-            DownloadItem("5", results[1], status = DownloadStatus.Done, video = true, detail = "Movies/Music Downloader", fileUri = "c://5"),
+            DownloadItem("5", results[1], status = DownloadStatus.Done, video = true, detail = "Movies/Media Downloader", fileUri = "c://5"),
             DownloadItem("6", results[1], status = DownloadStatus.Cancelled),
         ))
         val v = vm()
@@ -129,6 +129,12 @@ class LayoutCheck {
         val v = vm()
         compose.setContent { AppTheme { SettingsSheet(v) { } } }
         shot("08-settings", screen = true)
+    }
+
+    @Test fun b08b_folder() {
+        val v = vm()
+        compose.setContent { AppTheme { com.polemarxos.musicdownloader.ui.FolderDialog(v) { } } }
+        shot("08b-folder", screen = true)
     }
 
     @Test fun b09_dialogs() {
