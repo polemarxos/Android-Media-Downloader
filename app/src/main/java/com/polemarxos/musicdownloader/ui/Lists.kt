@@ -75,15 +75,22 @@ import com.polemarxos.musicdownloader.engine.Player
 import com.polemarxos.musicdownloader.engine.Track
 
 @Composable
-fun Thumb(url: String?, size: Int = 56, overlay: (@Composable () -> Unit)? = null) {
+fun Thumb(url: String?, size: Int = 56, wide: Boolean = false, badge: String? = null, overlay: (@Composable () -> Unit)? = null) {
     Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape(12.dp))
+        (if (wide) Modifier.width((size * 2).dp).height((size * 9 / 8).dp) else Modifier.size(size.dp)).clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (url != null) {
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        if (!badge.isNullOrEmpty() && overlay == null) {
+            Text(
+                badge, color = Color.White, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                    .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+            )
         }
         if (overlay != null) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
@@ -99,10 +106,14 @@ private fun subtitle(t: Track) =
 /** Search results: tap = listen, download icon = download, long-press = select several to download. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ResultList(vm: MainViewModel, results: List<Track>) {
+fun ResultList(vm: MainViewModel, results: List<Track>, videos: Boolean = false, isVideo: ((Track) -> Boolean)? = null, labels: Boolean = true) {
+    // Narrow screen or big text: smaller video pictures, so titles keep their room.
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp /
+        androidx.compose.ui.platform.LocalDensity.current.fontScale < 330
     val downloads by Downloads.items.collectAsState()
     val library by Library.songs.collectAsState()
     val player by Player.state.collectAsState()
+    val infoVersion by com.polemarxos.musicdownloader.engine.Engine.infoVersion.collectAsState()
     val haptics = LocalHapticFeedback.current
     var selected by remember(results) { mutableStateOf(emptySet<String>()) }
     val selecting = selected.isNotEmpty()
@@ -160,7 +171,9 @@ fun ResultList(vm: MainViewModel, results: List<Track>) {
                         .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Thumb(t.thumbnail, overlay = when {
+                    val wide = isVideo?.invoke(t) ?: videos
+                    Thumb(t.thumbnail, size = if (wide) (if (compact) 44 else 56) else 56, wide = wide,
+                        badge = if (wide) Links.formatDuration(t.durationSeconds) else null, overlay = when {
                         isSelected -> ({ Icon(Icons.Rounded.CheckCircle, "Selected", tint = Color.White) })
                         !current -> null
                         else -> ({
@@ -174,10 +187,33 @@ fun ResultList(vm: MainViewModel, results: List<Track>) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        val sub = subtitle(t)
-                        if (sub.isNotEmpty()) Small(sub)
+                        val sub = if (wide) t.uploader else subtitle(t)
+                        if (isVideo != null && labels) {
+                            // Mixed list: say what each result is.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (wide) "VIDEO" else "SONG", style = MaterialTheme.typography.labelSmall,
+                                    color = if (wide) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.background(
+                                        if (wide) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                                        RoundedCornerShape(4.dp),
+                                    ).padding(horizontal = 4.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                if (sub.isNotEmpty()) Small(sub)
+                            }
+                        } else if (sub.isNotEmpty()) Small(sub)
                         if (inLibrary || state == DownloadStatus.Done) {
                             Text("In your music", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        val chapters = remember(infoVersion, t.url) {
+                            com.polemarxos.musicdownloader.engine.Engine.cachedInfo(t.url)?.chapters?.size ?: 0
+                        }
+                        if (chapters >= 2) {
+                            Text(
+                                "$chapters chapters ›", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.clickable { vm.openChapters(t) }.padding(vertical = 2.dp),
+                            )
                         }
                     }
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -185,7 +221,7 @@ fun ResultList(vm: MainViewModel, results: List<Track>) {
                             selecting -> Unit
                             t.url in vm.checking || state == DownloadStatus.Queued || state == DownloadStatus.Running ->
                                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                            else -> DownloadChoice(vm, { video -> vm.download(t, video) }) { click ->
+                            else -> DownloadChoice(vm, { video -> vm.download(t, video) }, videoFirst = wide) { click ->
                                 IconButton(onClick = click) {
                                     if (state == DownloadStatus.Done) Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = MaterialTheme.colorScheme.primary)
                                     else Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)

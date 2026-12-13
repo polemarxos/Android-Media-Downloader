@@ -28,10 +28,24 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            AppTheme { MainScreen(vm, tab) }
+            val dark = when (vm.themeMode) { "light" -> false; "dark" -> true; else -> androidx.compose.foundation.isSystemInDarkTheme() }
+            androidx.compose.runtime.LaunchedEffect(dark) {
+                val t = android.graphics.Color.TRANSPARENT
+                enableEdgeToEdge(
+                    if (dark) androidx.activity.SystemBarStyle.dark(t) else androidx.activity.SystemBarStyle.light(t, t),
+                    if (dark) androidx.activity.SystemBarStyle.dark(t) else androidx.activity.SystemBarStyle.light(t, t),
+                )
+            }
+            AppTheme(vm.themeMode, vm.accent) { MainScreen(vm, tab) }
         }
         requestPermissionsIfNeeded()
-        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+            // Downloads that were interrupted (app closed, phone restarted) continue.
+            if (com.polemarxos.musicdownloader.engine.Downloads.hasQueued()) {
+                runCatching { com.polemarxos.musicdownloader.engine.DownloadService.start(this) }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -1,5 +1,14 @@
 # Changes
 
+## 1.5.0
+- Search finds songs and videos together: songs (from YouTube Music) are marked SONG, videos have wide pictures with their length and are marked VIDEO. Use the All · Songs · Videos filter to see only one kind.
+- When you tap ⬇, the menu suggests what fits: Music first for songs, Video first for videos.
+- Chapters: songs and videos with chapters show "12 chapters" – open the list to see them, tap one to play from there, tick the ones you want and download them as separate songs or videos. The player shows the chapter that is playing and has a Chapters button.
+- Downloaded videos play inside the app, full screen (with subtitles you can switch on).
+- Video subtitles: choose a language in Settings → Video (also YouTube's automatic subtitles if you want); they are saved inside the video.
+- Downloads that were interrupted (app closed, phone restarted) continue where they stopped.
+- Appearance: choose light, dark or the phone's theme, and an accent colour (or the colours of your wallpaper).
+
 ## 1.4.1
 - Fixed text squeezed or cut off on small screens and with large text: the app name, the "selected" bar (Music and Video buttons now on their own row), the Follow button, the Downloads header and the start screen.
 - The player at the bottom gives the song title more room (the download button moved to the second row).

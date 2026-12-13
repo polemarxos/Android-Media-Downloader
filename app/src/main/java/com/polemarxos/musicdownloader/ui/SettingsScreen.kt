@@ -20,6 +20,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
@@ -109,6 +113,16 @@ private val codecs = listOf(
     Opt("h264", "H.264", "Faster, plays on every device"),
     Opt("h265", "H.265 (HEVC)", "About 30 % smaller, slower to make; most phones from 2016 on play it"),
 )
+private val themes = listOf(Opt("system", "Same as the phone"), Opt("dark", "Dark"), Opt("light", "Light"))
+private val accentOpts = listOf(
+    Opt("dynamic", "From your wallpaper", "Android 12 and newer; purple on older phones"),
+    Opt("purple", "Purple"), Opt("blue", "Blue"), Opt("green", "Green"), Opt("orange", "Orange"),
+    Opt("red", "Red"), Opt("pink", "Pink"), Opt("teal", "Teal"),
+)
+private val subtitleOpts = listOf(
+    Opt("off", "Off"), Opt("en", "English"), Opt("el", "Greek"), Opt("el,en", "Greek + English"),
+    Opt("es", "Spanish"), Opt("fr", "French"), Opt("de", "German"), Opt("it", "Italian"),
+)
 private val parallel = listOf(Opt(1, "1 at a time", "Kindest to slow connections"), Opt(2, "2 at a time"), Opt(3, "3 at a time"))
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -142,6 +156,12 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                         }
                     }
                     item {
+                        Section("Appearance") {
+                            Choice(Icons.Rounded.DarkMode, "Theme", themes, vm.themeMode, vm::changeThemeMode)
+                            Choice(Icons.Rounded.Palette, "Accent colour", accentOpts, vm.accent, vm::changeAccent)
+                        }
+                    }
+                    item {
                         Section("Music") {
                             Choice(Icons.Rounded.AudioFile, "Format", formats, vm.format, vm::changeFormat)
                             Choice(Icons.Rounded.HighQuality, "Quality", audioQualities, vm.audioQuality, vm::changeAudioQuality)
@@ -157,6 +177,12 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                             Choice(Icons.Rounded.Movie, "Highest quality", videoHeights, vm.videoMaxHeight, vm::changeVideoMaxHeight)
                             Toggle(Icons.Rounded.Tv, "Plays on every device", "H.264 video. Off: sometimes sharper (VP9/AV1), but not every player supports it",
                                 vm.videoCompatible, vm::changeVideoCompatible)
+                            Choice(Icons.Rounded.ClosedCaption, "Subtitles", subtitleOpts, vm.subtitles, vm::changeSubtitles,
+                                extra = "Saved inside the video; switch them on or off in the player")
+                            if (vm.subtitles != "off") {
+                                Toggle(Icons.Rounded.Subtitles, "Automatic subtitles too", "Use YouTube's machine-made subtitles when there are no real ones",
+                                    vm.autoSubtitles, vm::changeAutoSubtitles)
+                            }
                             Choice(Icons.Rounded.Compress, "Compression", compressions, vm.videoCompression, vm::changeVideoCompression,
                                 extra = "Done on the phone after downloading – takes a while for long videos")
                             if (vm.videoCompression != "off") {

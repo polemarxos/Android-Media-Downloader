@@ -6,10 +6,10 @@ plugins {
 
 // The app version. Bump it (and add a section to CHANGES.md) for every release:
 // a push to main with a version that has no GitHub release yet publishes one.
-val appVersion = "1.4.1"
+val appVersion = "1.5.0"
 
 // Goes up by exactly 1 with every release (the Agora store requires it). 1.3.0 was 10300.
-val appVersionCode = 10303
+val appVersionCode = 10304
 
 android {
     namespace = "com.polemarxos.musicdownloader"
@@ -99,6 +99,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
     implementation("androidx.media3:media3-session:1.8.0")
+    implementation("androidx.media3:media3-ui:1.8.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")

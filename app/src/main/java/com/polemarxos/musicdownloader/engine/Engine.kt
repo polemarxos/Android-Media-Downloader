@@ -176,6 +176,9 @@ object Engine {
     private val infoCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Info>>()
     private val infoLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
 
+    /** Goes up whenever a look-up finishes (the list redraws "12 chapters" labels). */
+    val infoVersion = MutableStateFlow(0)
+
     fun cachedInfo(url: String): Info? =
         infoCache[url]?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000 }?.second
 
@@ -193,6 +196,7 @@ object Engine {
             req.addOption("--extractor-args", "youtube:skip=dash,hls,translated_subs")
             val i = Parsers.parseInfo(run(req, "info-${System.nanoTime()}"))
             infoCache[url] = System.currentTimeMillis() to i
+            infoVersion.value++
             i
         }
     }
@@ -214,11 +218,14 @@ object Engine {
         workDir: File,
         progress: (Float, String) -> Unit,
     ): List<File> = withContext(Dispatchers.IO) {
-        workDir.deleteRecursively()
+        // After a restart yt-dlp continues a half-downloaded .part file; anything else (a file that was being
+        // compressed, trimmed or tagged when the app stopped) is thrown away and done again.
+        if (workDir.listFiles().orEmpty().none { it.name.endsWith(".part") || it.name.endsWith(".ytdl") }) workDir.deleteRecursively()
         workDir.mkdirs()
         val req = YoutubeDLRequest(item.track.url)
         if (item.video) {
-            req.addCommands(YtDlpArgs.buildVideo(item.track, workDir.absolutePath, settings.videoMaxHeight.takeIf { it > 0 }, settings.videoCompatible))
+            req.addCommands(YtDlpArgs.buildVideo(item.track, workDir.absolutePath, settings.videoMaxHeight.takeIf { it > 0 },
+                settings.videoCompatible, settings.subtitles, settings.autoSubtitles))
         } else {
             req.addCommands(YtDlpArgs.build(item.track, settings.format, workDir.absolutePath,
                 split = !item.chapters.isNullOrEmpty(), quality = settings.audioQuality))

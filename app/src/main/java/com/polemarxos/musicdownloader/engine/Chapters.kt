@@ -42,6 +42,28 @@ object Chapters {
         listOf(m, "title=$title", m, "album=$album", m, "track=$number/$count")
     } + listOf("-id3v2_version", "3", output)
 
+    /** Cuts a video into one MP4 per chapter (stream copy: fast, may start at the nearest key frame). */
+    fun splitVideo(context: Context, file: File, chapters: List<Chapter>, album: String): List<File> {
+        val dir = File(file.parentFile, "parts").apply { deleteRecursively(); mkdirs() }
+        val out = mutableListOf<File>()
+        chapters.forEachIndexed { i, c ->
+            val title = cleanTitle(c.title)
+            val part = File(dir, "%02d %s.mp4".format(Locale.ROOT, i + 1, Links.safeName(title, 100)))
+            val args = listOf(
+                "-y", "-hide_banner", "-loglevel", "error",
+                "-ss", "%.3f".format(Locale.ROOT, c.start), "-to", "%.3f".format(Locale.ROOT, c.end), "-i", file.absolutePath,
+                "-map", "0:V?", "-map", "0:a?", "-map", "0:s?", "-c", "copy", "-avoid_negative_ts", "make_zero",
+                "-map_metadata", "0", "-metadata", "title=$title", "-metadata", "album=$album",
+                "-metadata", "track=${i + 1}/${chapters.size}", "-movflags", "+faststart", part.absolutePath,
+            )
+            val r = Ffmpeg.ffmpeg(context, args, 1800)
+            if (r.code == 0 && part.exists() && part.length() > 1024) out += part
+            else Log.w("Chapters", "video cut ${i + 1} failed: ${r.output}")
+        }
+        if (out.isEmpty()) throw RuntimeException("Could not split the chapters")
+        return out
+    }
+
     /** Cuts [file] into one file per chapter (the video's cover goes into each). Returns the parts in order. */
     fun split(context: Context, file: File, chapters: List<Chapter>, album: String): List<File> {
         val dir = File(file.parentFile, "parts").apply { deleteRecursively(); mkdirs() }

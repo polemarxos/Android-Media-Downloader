@@ -8,8 +8,8 @@ object History {
     fun toJson(items: List<DownloadItem>): String {
         val arr = JSONArray()
         for (d in items) {
-            // Songs that were still waiting or running when the app closed come back as "cancelled" (retry possible).
-            val status = if (d.status == DownloadStatus.Queued || d.status == DownloadStatus.Running) DownloadStatus.Cancelled else d.status
+            // Downloads that were waiting or running when the app closed continue at the next start.
+            val status = if (d.status == DownloadStatus.Running) DownloadStatus.Queued else d.status
             val t = d.track
             arr.put(JSONObject().apply {
                 put("id", d.id)

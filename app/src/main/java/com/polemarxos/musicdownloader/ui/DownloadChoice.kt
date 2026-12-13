@@ -23,7 +23,7 @@ fun videoLabel(height: Int) = if (height <= 0) "best quality" else if (height >=
  * [content] draws the button and gets the click handler.
  */
 @Composable
-fun DownloadChoice(vm: MainViewModel, onPick: (video: Boolean) -> Unit, content: @Composable (onClick: () -> Unit) -> Unit) {
+fun DownloadChoice(vm: MainViewModel, onPick: (video: Boolean) -> Unit, videoFirst: Boolean = false, content: @Composable (onClick: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         content {
@@ -34,16 +34,21 @@ fun DownloadChoice(vm: MainViewModel, onPick: (video: Boolean) -> Unit, content:
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text("Music (${vm.format.uppercase()})") },
-                leadingIcon = { Icon(Icons.Rounded.MusicNote, null) },
-                onClick = { open = false; onPick(false) },
-            )
-            DropdownMenuItem(
-                text = { Text("Video (MP4, ${videoLabel(vm.videoMaxHeight)})") },
-                leadingIcon = { Icon(Icons.Rounded.Movie, null) },
-                onClick = { open = false; onPick(true) },
-            )
+            val music: @Composable () -> Unit = {
+                DropdownMenuItem(
+                    text = { Text("Music (${vm.format.uppercase()})") },
+                    leadingIcon = { Icon(Icons.Rounded.MusicNote, null) },
+                    onClick = { open = false; onPick(false) },
+                )
+            }
+            val video: @Composable () -> Unit = {
+                DropdownMenuItem(
+                    text = { Text("Video (MP4, ${videoLabel(vm.videoMaxHeight)})") },
+                    leadingIcon = { Icon(Icons.Rounded.Movie, null) },
+                    onClick = { open = false; onPick(true) },
+                )
+            }
+            if (videoFirst) { video(); music() } else { music(); video() }
         }
     }
 }

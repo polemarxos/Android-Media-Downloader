@@ -108,6 +108,10 @@ class DownloadService : Service() {
                         it.copy(progress = if (p >= 0) p / 100f else it.progress, detail = text ?: it.detail)
                     }
                 }
+                if (item.video && !item.chapters.isNullOrEmpty()) {
+                    saveVideoChapters(item, files.first(), item.chapters, settings)
+                    return
+                }
                 if (item.video) {
                     saveVideo(item, files.first(), settings)
                     return
@@ -147,7 +151,9 @@ class DownloadService : Service() {
                     failCountA.incrementAndGet()
                 }
             } finally {
-                work.deleteRecursively()
+                // Keep the half-downloaded file only when the download was interrupted (it continues later).
+                val st = Downloads.items.value.firstOrNull { it.id == item.id }?.status
+                if (st != DownloadStatus.Running && st != DownloadStatus.Queued) work.deleteRecursively()
             }
     }
 
@@ -166,6 +172,30 @@ class DownloadService : Service() {
             )
         }
         doneCountA.incrementAndGet()
+    }
+
+    /** One video → one video per chosen chapter, in a folder named after the video. */
+    private fun saveVideoChapters(item: DownloadItem, file: File, chapters: List<Chapter>, settings: Settings) {
+        val album = item.track.known?.title ?: item.track.title
+        Downloads.update(item.id) { it.copy(detail = "Cutting ${chapters.size} chapters…") }
+        val parts = Chapters.splitVideo(applicationContext, file, chapters, album)
+        val folder = item.folder ?: Links.safeName(album)
+        val children = parts.mapIndexed { i, part ->
+            val n = i + 1
+            var f = part
+            if (settings.videoCompression != "off") {
+                Downloads.update(item.id) { it.copy(progress = n.toFloat() / parts.size, detail = "Chapter $n of ${parts.size}: compressing…") }
+                f = VideoCompressor.compress(applicationContext, f, settings.videoCompression, settings.compressionCodec)
+            }
+            val saved = MusicStore.saveVideo(applicationContext, f, folder)
+            doneCountA.incrementAndGet()
+            DownloadItem(
+                id = "${item.id}-$n", track = Chapters.trackFor(chapters[i], item.track, n, parts.size).copy(thumbnail = item.track.thumbnail),
+                folder = folder, status = DownloadStatus.Done, progress = 1f, video = true,
+                detail = MusicStore.videoFolderLabel(folder), fileUri = saved.uri.toString(), fileName = saved.name,
+            )
+        }
+        Downloads.replace(item.id, children)
     }
 
     /** One video → one song per chapter, each trimmed, with its own album info, cover and lyrics. */

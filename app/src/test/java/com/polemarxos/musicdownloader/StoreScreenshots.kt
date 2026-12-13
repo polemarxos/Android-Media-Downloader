@@ -12,6 +12,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import coil3.annotation.ExperimentalCoilApi
 import coil3.asImage
@@ -68,9 +77,9 @@ class StoreScreenshots {
     }
 
     @OptIn(ExperimentalCoilApi::class)
-    private fun shoot(name: String, tab: Int, setup: (MainViewModel) -> Unit) {
+    private fun shoot(name: String, tab: Int, videoTab: Boolean = false, screen: Boolean = false, after: () -> Unit = {}, setup: (MainViewModel) -> Unit) {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        app.getSharedPreferences("settings", 0).edit().putBoolean("checkAppUpdates", false).commit()
+        app.getSharedPreferences("settings", 0).edit().putBoolean("checkAppUpdates", false).putBoolean("videoTab", videoTab).commit()
         val vm = MainViewModel(app)
         setup(vm)
         val images = (0..9).associate { "art:$it" to art(it) }
@@ -82,11 +91,106 @@ class StoreScreenshots {
             }
         }
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("$dir/$name.png")
+        after()
+        compose.waitForIdle()
+        if (screen) com.github.takahirom.roborazzi.captureScreenRoboImage("$dir/$name.png")
+        else compose.onRoot().captureRoboImage("$dir/$name.png")
+    }
+
+    private val videos = listOf(
+        Track("https://youtu.be/v1", "Daft Punk - Get Lucky (Official Video) ft. Pharrell Williams, Nile Rodgers", "Daft Punk", 248.0, "art:0"),
+        Track("https://youtu.be/v2", "Daft Punk - Around The World (Official Music Video)", "Daft Punk", 240.0, "art:4"),
+        Track("https://youtu.be/v3", "Daft Punk - Alive 2007 (Full Concert, Live in Paris)", "Live Archive", 4573.0, "art:6"),
+        Track("https://youtu.be/v4", "Daft Punk - Instant Crush (Official Video) ft. Julian Casablancas", "Daft Punk", 337.0, "art:3"),
+        Track("https://youtu.be/v5", "How Daft Punk Made 'One More Time' – Documentary", "Music Stories", 1112.0, "art:8"),
+        Track("https://youtu.be/v6", "Daft Punk - Something About Us (Official Video)", "Daft Punk", 232.0, "art:5"),
+    )
+
+    /** The recommended design: one mixed list (songs + videos, labelled) with an All / Songs / Videos filter row. */
+    @OptIn(ExperimentalCoilApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @Test fun p0_recommended() {
+        Player.showPreview(Player.State())
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("settings", 0).edit().putBoolean("checkAppUpdates", false).commit()
+        val vm = MainViewModel(app)
+        val mixed = listOf(
+            yt("Get Lucky", "Daft Punk, Pharrell Williams", "Random Access Memories", 369.0, 0),
+            yt("One More Time", "Daft Punk", "Discovery", 320.0, 1),
+            videos[0],
+            yt("Harder, Better, Faster, Stronger", "Daft Punk", "Discovery", 224.0, 2),
+            videos[1],
+            videos[2],
+            yt("Instant Crush", "Daft Punk, Julian Casablancas", "Random Access Memories", 337.0, 3),
+        )
+        vm.showPreview("daft punk", mixed)
+        val images = (0..9).associate { "art:$it" to art(it) }
+        val handler = AsyncImagePreviewHandler { request -> (images[request.data.toString()] ?: art(0)).asImage() }
+        compose.setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true, LocalAsyncImagePreviewHandler provides handler) {
+                AppTheme {
+                    androidx.compose.material3.Scaffold(
+                        topBar = { androidx.compose.material3.TopAppBar(title = { androidx.compose.material3.Text("Music/Video Downloader") }) },
+                        bottomBar = {
+                            androidx.compose.material3.NavigationBar {
+                                listOf("Search", "Downloads", "Playlists").forEachIndexed { i, l ->
+                                    NavigationBarItem(selected = i == 0, onClick = {}, label = { androidx.compose.material3.Text(l) },
+                                        icon = { androidx.compose.material3.Icon(listOf(androidx.compose.material.icons.Icons.Rounded.Search,
+                                            androidx.compose.material.icons.Icons.Rounded.Downloading,
+                                            androidx.compose.material.icons.Icons.AutoMirrored.Rounded.QueueMusic)[i], null) })
+                                }
+                            }
+                        },
+                    ) { pad ->
+                        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(pad)) {
+                            com.polemarxos.musicdownloader.ui.SearchBox("daft punk", {}, {}, {}, false, {}, {})
+                            androidx.compose.foundation.layout.Row(
+                                androidx.compose.ui.Modifier.padding(horizontal = 16.dp),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf("All", "Songs", "Videos").forEachIndexed { i, l ->
+                                    androidx.compose.material3.FilterChip(selected = i == 0, onClick = {}, label = { androidx.compose.material3.Text(l) },
+                                        leadingIcon = if (i == 0) ({ androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Check, null,
+                                            androidx.compose.ui.Modifier.size(18.dp)) }) else null)
+                                }
+                            }
+                            com.polemarxos.musicdownloader.ui.ResultList(vm, mixed, isVideo = { it.known == null })
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("$dir/preview-recommended.png")
+    }
+
+    @Test fun p1_songsTab() {
+        Player.showPreview(Player.State())
+        val songs = listOf(
+            yt("Get Lucky", "Daft Punk, Pharrell Williams", "Random Access Memories", 369.0, 0),
+            yt("One More Time", "Daft Punk", "Discovery", 320.0, 1),
+            yt("Harder, Better, Faster, Stronger", "Daft Punk", "Discovery", 224.0, 2),
+            yt("Instant Crush", "Daft Punk, Julian Casablancas", "Random Access Memories", 337.0, 3),
+            yt("Around the World", "Daft Punk", "Homework", 429.0, 4),
+            yt("Digital Love", "Daft Punk", "Discovery", 301.0, 5),
+            yt("Lose Yourself to Dance", "Daft Punk, Pharrell Williams", "Random Access Memories", 353.0, 7),
+        )
+        shoot("preview-songs", 0) { it.showPreview("daft punk", songs) }
+    }
+
+    @Test fun p2_videosTab() {
+        Player.showPreview(Player.State())
+        shoot("preview-videos", 0, videoTab = true) { it.showPreview("daft punk", videos) }
+    }
+
+    @Test fun p3_videoMenu() {
+        Player.showPreview(Player.State())
+        shoot("preview-video-menu", 0, videoTab = true, screen = true, after = {
+            compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Download"))[1].performClick()
+        }) { it.showPreview("daft punk", videos) }
     }
 
     private fun yt(title: String, artist: String, album: String?, secs: Double, art: Int, music: Boolean = true) = Track(
-        url = "https://music.youtube.com/watch?v=$title",
+        url = if (music) "https://music.youtube.com/watch?v=$title" else "https://youtu.be/$title",
         title = title,
         uploader = listOfNotNull(artist, album).joinToString(" · "),
         durationSeconds = secs,

@@ -53,7 +53,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var loadingMore by mutableStateOf(false)
         private set
-    private var searchState = Engine.SearchState()
 
     var history by mutableStateOf(settings.searchHistory)
         private set
@@ -71,7 +70,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** "This video has chapters – split it?" */
-    data class ChapterQuestion(val track: Track, val chapters: List<com.polemarxos.musicdownloader.engine.Chapter>)
+    /** The chapter list of a song or video ([video] = what the user asked to download, null = only viewing). */
+    data class ChapterQuestion(val track: Track, val chapters: List<com.polemarxos.musicdownloader.engine.Chapter>, val video: Boolean? = null)
     var chapterQuestion by mutableStateOf<ChapterQuestion?>(null)
         private set
 
@@ -197,6 +197,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settings.searchHistory = history
     }
 
+    /** Search filter: "all", "songs" (YouTube Music) or "videos" (YouTube). */
+    var searchFilter by mutableStateOf(settings.searchFilter)
+        private set
+
+    /** Everything the search found (songs and videos); [results] is what the filter shows. */
+    private var allResults: List<Track> = emptyList()
+    private var searchState = Engine.SearchState()
+
+    /** A YouTube Music song (the rest are YouTube videos). */
+    fun isSong(t: Track) = t.url.contains("music.youtube.com")
+
+    private fun applyFilter() {
+        results = when (searchFilter) {
+            "songs" -> allResults.filter { isSong(it) }
+            "videos" -> allResults.filterNot { isSong(it) }
+            else -> allResults
+        }
+    }
+
+    fun changeFilter(f: String) {
+        searchFilter = f
+        settings.searchFilter = f
+        if (linkContent == null) applyFilter()
+    }
+
     fun search() {
         val q = query.trim()
         if (q.isEmpty()) return
@@ -210,8 +235,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val page = Engine.searchAll(q)
                 linkContent = null
-                results = page.tracks
-                prefetch(page.tracks)
+                allResults = page.tracks
+                applyFilter()
+                prefetch(results)
                 canLoadMore = page.more
                 searchState = page.state
                 searchedFor = q
@@ -231,8 +257,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             loadingMore = true
             try {
-                val page = Engine.searchAll(q, searchState, results)
-                results = results + page.tracks
+                val page = Engine.searchAll(q, searchState, allResults)
+                allResults = allResults + page.tracks
+                applyFilter()
                 canLoadMore = page.more && page.tracks.isNotEmpty()
                 searchState = page.state
             } catch (e: CancellationException) {
@@ -281,6 +308,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         this.query = query
         this.results = results
         linkContent = link
+        if (link == null) { allResults = results; applyFilter() }
         searchedFor = if (link == null) query else null
     }
 
@@ -328,8 +356,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Spotify songs are found by a YouTube search for "… audio": for the video, look for the music video instead.
             val t = if (track.url.startsWith("ytsearch1:") && track.url.endsWith(" audio"))
                 track.copy(url = track.url.removeSuffix(" audio") + " official video") else track
-            Downloads.add(getApplication(), listOf(t), video = true)
-            message = "Downloading the video"
+            downloadChecked(t, video = true)
             return
         }
         val inList = Downloads.items.value.lastOrNull {
@@ -352,38 +379,67 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Long videos may have chapters (albums, mixes): ask whether to split them into songs. */
-    private fun downloadChecked(track: Track) {
+    private fun downloadChecked(track: Track, video: Boolean = false) {
         val d = track.durationSeconds
         val mayHaveChapters = settings.chapterMode != "never" &&
-            track.known == null && !track.url.startsWith("ytsearch") && (d == null || d >= 6 * 60)
-        if (!mayHaveChapters) { Downloads.add(getApplication(), listOf(track)); return }
+            (track.known == null || video) && !track.url.startsWith("ytsearch") && (d == null || d >= 6 * 60)
+        val whole = { Downloads.add(getApplication(), listOf(track), video = video); if (video) message = "Downloading the video" }
+        if (!mayHaveChapters) { whole(); return }
         val cached = Engine.cachedInfo(track.url)
-        if (cached != null) { askOrDownload(track, cached.chapters); return }
+        if (cached != null) { askOrDownload(track, cached.chapters, video); return }
         viewModelScope.launch {
             checking = checking + track.url
             val chapters = runCatching { Engine.info(track.url).chapters }.getOrDefault(emptyList())
             checking = checking - track.url
-            askOrDownload(track, chapters)
+            askOrDownload(track, chapters, video)
         }
     }
 
-    private fun askOrDownload(track: Track, chapters: List<com.polemarxos.musicdownloader.engine.Chapter>) {
+    private fun askOrDownload(track: Track, chapters: List<com.polemarxos.musicdownloader.engine.Chapter>, video: Boolean) {
         val worth = com.polemarxos.musicdownloader.engine.Chapters.worthSplitting(chapters)
         when {
-            worth && settings.chapterMode == "split" -> {
-                Downloads.add(getApplication(), listOf(track), chapters = chapters)
-                message = "Downloading – it will be split into ${chapters.size} songs"
+            worth && settings.chapterMode == "split" -> downloadChapters(track, chapters, video)
+            worth -> chapterQuestion = ChapterQuestion(track, chapters, video)
+            else -> {
+                Downloads.add(getApplication(), listOf(track), video = video)
+                if (video) message = "Downloading the video"
             }
-            worth -> chapterQuestion = ChapterQuestion(track, chapters)
-            else -> Downloads.add(getApplication(), listOf(track))
         }
     }
 
-    fun answerChapters(split: Boolean) {
-        val q = chapterQuestion ?: return
+    /** Shows the chapters of a song or video (looked up if needed). */
+    fun openChapters(track: Track) {
+        Engine.cachedInfo(track.url)?.let {
+            if (it.chapters.isEmpty()) message = "No chapters in this one" else chapterQuestion = ChapterQuestion(track, it.chapters)
+            return
+        }
+        viewModelScope.launch {
+            checking = checking + track.url
+            val chapters = runCatching { Engine.info(track.url).chapters }.getOrDefault(emptyList())
+            checking = checking - track.url
+            if (chapters.isEmpty()) message = "No chapters in this one" else chapterQuestion = ChapterQuestion(track, chapters)
+        }
+    }
+
+    /** Downloads only these chapters, each as its own song or video. */
+    fun downloadChapters(track: Track, chapters: List<com.polemarxos.musicdownloader.engine.Chapter>, video: Boolean) {
         chapterQuestion = null
-        Downloads.add(getApplication(), listOf(q.track), chapters = if (split) q.chapters else null)
-        message = if (split) "Downloading – it will be split into ${q.chapters.size} songs" else "Downloading as one file"
+        if (chapters.isEmpty()) return
+        Downloads.add(getApplication(), listOf(track), chapters = chapters, video = video)
+        val what = if (video) "video" else "song"
+        message = "Downloading ${chapters.size} chapter${if (chapters.size == 1) "" else "s"} as separate ${what}s"
+    }
+
+    /** Downloads the whole thing as one file. */
+    fun downloadWhole(track: Track, video: Boolean) {
+        chapterQuestion = null
+        Downloads.add(getApplication(), listOf(track), video = video)
+        message = if (video) "Downloading the video as one file" else "Downloading as one file"
+    }
+
+    /** Plays a song or video from the start of a chapter. */
+    fun playChapter(track: Track, chapter: com.polemarxos.musicdownloader.engine.Chapter) {
+        Player.play(getApplication(), track, (chapter.start * 1000).toLong())
     }
 
     fun dismissChapters() {
@@ -397,16 +453,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tapping a song plays it (tap again to pause). */
     fun play(track: Track) = Player.play(getApplication(), track)
 
+    /** A downloaded video playing in the in-app video player. */
+    var videoToPlay by mutableStateOf<Uri?>(null)
+
     /** Plays a downloaded song, then the next ones in the Downloads list (videos open in the video player). */
     fun playDownload(d: DownloadItem) {
         if (d.video) {
             val uri = d.fileUri ?: return
-            runCatching {
-                getApplication<Application>().startActivity(
-                    android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), "video/*")
-                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }.onFailure { message = "No app found to play videos" }
+            Player.pause()
+            videoToPlay = Uri.parse(uri)
             return
         }
         val list = Downloads.items.value.asReversed().filter { it.status == DownloadStatus.Done && it.fileUri != null && !it.video }
@@ -569,6 +624,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var compressionCodec by mutableStateOf(settings.compressionCodec); private set
     var downloadType by mutableStateOf(settings.downloadType); private set
     var parallelDownloads by mutableStateOf(settings.parallelDownloads); private set
+
+    var themeMode by mutableStateOf(settings.themeMode); private set
+    var accent by mutableStateOf(settings.accent); private set
+    var subtitles by mutableStateOf(settings.subtitles); private set
+    var autoSubtitles by mutableStateOf(settings.autoSubtitles); private set
+
+    fun changeThemeMode(v: String) { themeMode = v; settings.themeMode = v }
+    fun changeAccent(v: String) { accent = v; settings.accent = v }
+    fun changeSubtitles(v: String) { subtitles = v; settings.subtitles = v }
+    fun changeAutoSubtitles(v: Boolean) { autoSubtitles = v; settings.autoSubtitles = v }
 
     fun changeAudioQuality(v: String) { audioQuality = v; settings.audioQuality = v }
     fun changeChapterMode(v: String) { chapterMode = v; settings.chapterMode = v }

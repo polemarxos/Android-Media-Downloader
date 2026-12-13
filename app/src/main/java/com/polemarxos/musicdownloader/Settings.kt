@@ -45,6 +45,31 @@ class Settings(context: Context) {
         get() = p.getString("compressionCodec", "h264") ?: "h264"
         set(v) = p.edit().putString("compressionCodec", v).apply()
 
+    /** Look: "system", "light" or "dark". */
+    var themeMode: String
+        get() = p.getString("themeMode", "system") ?: "system"
+        set(v) = p.edit().putString("themeMode", v).apply()
+
+    /** Accent colour (see ui/Theme.kt); "dynamic" = from the wallpaper on Android 12+. */
+    var accent: String
+        get() = p.getString("accent", "dynamic") ?: "dynamic"
+        set(v) = p.edit().putString("accent", v).apply()
+
+    /** Video subtitles: "off" or comma-separated language codes ("en", "el,en"…). */
+    var subtitles: String
+        get() = p.getString("subtitles", "off") ?: "off"
+        set(v) = p.edit().putString("subtitles", v).apply()
+
+    /** Also use YouTube's automatic (machine-made) subtitles when there are no real ones. */
+    var autoSubtitles: Boolean
+        get() = p.getBoolean("autoSubtitles", false)
+        set(v) = p.edit().putBoolean("autoSubtitles", v).apply()
+
+    /** Search filter: "all", "songs" or "videos". */
+    var searchFilter: String
+        get() = p.getString("searchFilter", "all") ?: "all"
+        set(v) = p.edit().putString("searchFilter", v).apply()
+
     /** What the download button does: "ask", "music" or "video". */
     var downloadType: String
         get() = p.getString("downloadType", "ask") ?: "ask"

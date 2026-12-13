@@ -165,38 +165,3 @@ private fun clipboardHasLink(context: Context): Boolean = runCatching {
         Links.isLink(text)
     }
 }.getOrDefault(false)
-
-/** "This video has 12 chapters – split it into songs?" */
-@Composable
-fun ChapterDialog(vm: MainViewModel) {
-    val q = vm.chapterQuestion ?: return
-    AlertDialog(
-        onDismissRequest = { vm.dismissChapters() },
-        icon = { Icon(Icons.Rounded.ContentCut, null) },
-        title = { Text("This video has ${q.chapters.size} chapters") },
-        text = {
-            Column {
-                Text(
-                    "Split it into ${q.chapters.size} separate songs? Each one gets its own name, album cover and lyrics (when they can be found).",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.size(8.dp))
-                LazyColumn(Modifier.heightIn(max = 260.dp)) {
-                    itemsIndexed(q.chapters) { i, c ->
-                        Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${i + 1}.", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                com.polemarxos.musicdownloader.engine.Chapters.cleanTitle(c.title), Modifier.weight(1f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(Links.formatDuration(c.end - c.start), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { vm.answerChapters(split = true) }) { Text("Split into ${q.chapters.size} songs") } },
-        dismissButton = { TextButton(onClick = { vm.answerChapters(split = false) }) { Text("Keep as one file") } },
-    )
-}

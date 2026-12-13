@@ -48,11 +48,21 @@ object YtDlpArgs {
      * Video download: best video up to [maxHeight] (null = any) + best audio, merged into MP4.
      * [compatible] prefers H.264/AAC, which every phone and TV plays.
      */
-    fun buildVideo(track: Track, outputDir: String, maxHeight: Int?, compatible: Boolean): List<String> {
+    /** "el,en" → yt-dlp --sub-langs value matching el, el-GR, el-orig, en, en-US… */
+    fun subLangs(codes: String): String = codes.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        .joinToString(",") { "$it,$it-orig,$it-[A-Za-z]+" }
+
+    fun buildVideo(track: Track, outputDir: String, maxHeight: Int?, compatible: Boolean,
+                   subtitles: String = "off", autoSubtitles: Boolean = false): List<String> {
         val sort = listOfNotNull(maxHeight?.let { "res:$it" }, if (compatible) "vcodec:h264" else null, if (compatible) "acodec:m4a" else null)
         val args = mutableListOf("--no-playlist", "--no-mtime", "-f", "bv*+ba/b")
         if (sort.isNotEmpty()) args += listOf("-S", sort.joinToString(","))
         args += listOf("--merge-output-format", "mp4", "--embed-metadata", "--embed-thumbnail", "--convert-thumbnails", "jpg")
+        if (subtitles != "off" && subtitles.isNotBlank()) {
+            // Subtitles go inside the MP4 (players let you switch them on/off).
+            args += listOf("--write-subs", "--sub-langs", subLangs(subtitles), "--embed-subs")
+            if (autoSubtitles) args += "--write-auto-subs"
+        }
         val known = track.known
         val name = if (known != null) Links.safeName("${known.artist} - ${known.title}").replace("%", "%%") else "%(title).150B"
         args += listOf("-o", "$outputDir/$name.%(ext)s")

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material.icons.rounded.Search
@@ -154,11 +157,12 @@ fun MainScreen(vm: MainViewModel, tab: MutableIntState) {
     }
 
     if (showSettings) SettingsSheet(vm) { showSettings = false }
-    ChapterDialog(vm)
+    ChaptersSheet(vm)
     UpdateDialog(vm)
     DuplicateDialog(vm)
     DuplicatesFinder(vm)
     TagEditor(vm)
+    vm.videoToPlay?.let { VideoPlayer(it) { vm.videoToPlay = null } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -215,6 +219,20 @@ private fun SearchTab(vm: MainViewModel) {
                 }
             }
         } else {
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("all" to "All", "songs" to "Songs", "videos" to "Videos").forEach { (f, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = vm.searchFilter == f,
+                        onClick = { vm.changeFilter(f) },
+                        label = { Text(label, maxLines = 1) },
+                        leadingIcon = when (f) {
+                            "songs" -> ({ Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)) })
+                            "videos" -> ({ Icon(Icons.Rounded.Movie, null, Modifier.size(18.dp)) })
+                            else -> null
+                        },
+                    )
+                }
+            }
             if (vm.query.isEmpty() && !focused) PasteHint(vm)
         }
 
@@ -244,14 +262,17 @@ private fun SearchTab(vm: MainViewModel) {
                 CenterMessage("The download engine could not start", Engine.startError ?: "")
             vm.searching -> CenterMessage("Searching…", null, busy = true)
             isLink && !vm.showingLink -> Unit
-            vm.results.isEmpty() && vm.searchedFor != null -> CenterMessage("No results", "Try other words.")
+            vm.results.isEmpty() && vm.searchedFor != null -> CenterMessage(
+                "No results",
+                if (vm.searchFilter == "all") "Try other words." else "Nothing here – try the “All” filter.",
+            )
             vm.results.isEmpty() -> CenterMessage(
-                "Find a song",
-"Type above to search YouTube and YouTube Music. Tap a song to listen, ⬇ to download, long-press to pick several. " +
+                "Find music or videos",
+                "Type above to search YouTube Music and YouTube. Tap a result to listen, ⬇ to download, long-press to pick several. " +
                     "Links can also be shared straight to this app.",
                 icon = true,
             )
-            else -> ResultList(vm, vm.results)
+            else -> ResultList(vm, vm.results, isVideo = if (vm.showingLink) null else ({ !vm.isSong(it) }), labels = vm.searchFilter == "all")
         }
     }
 }

@@ -117,11 +117,12 @@ object Player {
         .apply { t.thumbnail?.let { setArtworkUri(Uri.parse(it)) } }
         .build()
 
-    /** Streams a search result (tap again to pause / resume). */
-    fun play(context: Context, track: Track) {
+    /** Streams a search result (tap again to pause / resume); [startMs] starts at a chapter. */
+    fun play(context: Context, track: Track, startMs: Long = 0) {
         val s = _state.value
         if (s.track?.url == track.url && !s.local && s.error == null) {
-            toggle(); return
+            if (startMs > 0) { seekTo(startMs); exo?.play() } else toggle()
+            return
         }
         loadJob?.cancel()
         exo?.stop()
@@ -134,7 +135,7 @@ object Player {
                 val http = httpFactory(st.headers)
                 val item = MediaItem.Builder().setUri(st.url).setMediaMetadata(metadata(track))
                     .apply { if (st.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
-                start(context, listOf(item), 0, http)
+                start(context, listOf(item), 0, http, startMs)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -162,10 +163,10 @@ object Player {
         .apply { headers["User-Agent"]?.let { setUserAgent(it) } }
 
     @OptIn(UnstableApi::class)
-    private fun start(context: Context, items: List<MediaItem>, index: Int, http: DefaultHttpDataSource.Factory) {
+    private fun start(context: Context, items: List<MediaItem>, index: Int, http: DefaultHttpDataSource.Factory, startMs: Long = 0) {
         val factory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))
         val p = player(context)
-        p.setMediaSources(items.map { factory.createMediaSource(it) }, index, 0)
+        p.setMediaSources(items.map { factory.createMediaSource(it) }, index, startMs)
         p.prepare()
         p.play()
         connectSession(context)
@@ -195,6 +196,10 @@ object Player {
     fun toggle() {
         val p = exo ?: return
         if (p.isPlaying) p.pause() else p.play()
+    }
+
+    fun pause() {
+        exo?.pause()
     }
 
     fun next() { exo?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() } }

@@ -243,7 +243,7 @@ class HistoryTest {
         )
         val back = H.fromJson(H.toJson(items))
         assertEquals(items[0], back[0])
-        assertEquals(com.polemarxos.musicdownloader.engine.DownloadStatus.Cancelled, back[1].status)
+        assertEquals(com.polemarxos.musicdownloader.engine.DownloadStatus.Queued, back[1].status)
         assertTrue(H.fromJson("not json").isEmpty())
     }
 }
@@ -466,5 +466,17 @@ class VideoTest {
         val H = com.polemarxos.musicdownloader.engine.History
         val item = com.polemarxos.musicdownloader.engine.DownloadItem("1", Track("u", "T"), video = true)
         assertTrue(H.fromJson(H.toJson(listOf(item))).single().video)
+    }
+}
+
+class SubtitlesTest {
+    @Test fun subtitleArgs() {
+        assertEquals("el,el-orig,el-[A-Za-z]+,en,en-orig,en-[A-Za-z]+", YtDlpArgs.subLangs("el, en"))
+        val a = YtDlpArgs.buildVideo(Track("u", "T"), "/w", 720, true, subtitles = "en", autoSubtitles = true)
+        assertTrue(a.containsAll(listOf("--write-subs", "--embed-subs", "--write-auto-subs")))
+        assertEquals("en,en-orig,en-[A-Za-z]+", a[a.indexOf("--sub-langs") + 1])
+        assertFalse(YtDlpArgs.buildVideo(Track("u", "T"), "/w", 720, true).contains("--write-subs"))
+        val c = com.polemarxos.musicdownloader.engine.VideoCompressor.args("i.mp4", "o.mp4", "light", false)!!
+        assertTrue(c.containsAll(listOf("0:s?", "mov_text")))
     }
 }

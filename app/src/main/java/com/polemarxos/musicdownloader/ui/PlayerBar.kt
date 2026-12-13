@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Pause
@@ -67,10 +68,16 @@ fun PlayerBar(vm: MainViewModel) {
                         track.known?.let { "${it.artist} - ${it.title}" } ?: track.title,
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
+                    val infoVersion by com.polemarxos.musicdownloader.engine.Engine.infoVersion.collectAsState()
+                    val chapters = remember(infoVersion, track.url) {
+                        if (s.local) emptyList() else com.polemarxos.musicdownloader.engine.Engine.cachedInfo(track.url)?.chapters.orEmpty()
+                    }
+                    val chapter = chapters.lastOrNull { it.start * 1000 <= s.positionMs }
                     val sub = when {
                         s.error != null -> s.error!!
                         s.loading && s.positionMs == 0L -> "Loading…"
-                        else -> "${Links.formatDuration(s.positionMs / 1000.0).ifEmpty { "0:00" }} / ${Links.formatDuration(s.durationMs / 1000.0)}"
+                        else -> "${Links.formatDuration(s.positionMs / 1000.0).ifEmpty { "0:00" }} / ${Links.formatDuration(s.durationMs / 1000.0)}" +
+                            (chapter?.let { " · " + com.polemarxos.musicdownloader.engine.Chapters.cleanTitle(it.title) } ?: "")
                     }
                     Text(
                         sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -89,6 +96,13 @@ fun PlayerBar(vm: MainViewModel) {
             // Second row: lyrics, previous, seek bar, next – so the song title keeps its room.
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { showLyrics = true }) { Icon(Icons.Rounded.Lyrics, "Lyrics") }
+                val infoV by com.polemarxos.musicdownloader.engine.Engine.infoVersion.collectAsState()
+                val hasChapters = remember(infoV, track.url) {
+                    !s.local && (com.polemarxos.musicdownloader.engine.Engine.cachedInfo(track.url)?.chapters?.size ?: 0) >= 2
+                }
+                if (hasChapters) IconButton(onClick = { vm.openChapters(track) }) {
+                    Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "Chapters")
+                }
                 IconButton(onClick = { Player.previous() }, enabled = s.hasPrevious || s.positionMs > 3000) {
                     Icon(Icons.Rounded.SkipPrevious, "Previous")
                 }

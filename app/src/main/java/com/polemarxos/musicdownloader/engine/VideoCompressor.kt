@@ -19,7 +19,7 @@ object VideoCompressor {
         return listOf(
             "-y", "-hide_banner", "-loglevel", "error", "-i", input,
             // 0:V = the real video (not the cover picture), 0:a = sound
-            "-map", "0:V:0", "-map", "0:a:0?",
+            "-map", "0:V:0", "-map", "0:a:0?", "-map", "0:s?", "-c:s", "mov_text",
             "-c:v", if (hevc) "libx265" else "libx264", "-preset", if (hevc) "fast" else "veryfast", "-crf", q.toString(),
         ) + (if (hevc) listOf("-tag:v", "hvc1", "-x265-params", "log-level=error") else emptyList()) + listOf(
             "-pix_fmt", "yuv420p",
