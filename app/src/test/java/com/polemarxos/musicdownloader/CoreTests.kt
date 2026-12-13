@@ -374,3 +374,63 @@ class TagsTest {
         assertTrue(opus.contains("-metadata:s:a:0") && opus.contains("lyrics=L") && opus.contains("0:v?"))
     }
 }
+
+class ChaptersTest {
+    private val C = com.polemarxos.musicdownloader.engine.Chapters
+    private fun ch(s: Double, e: Double, t: String) = com.polemarxos.musicdownloader.engine.Chapter(s, e, t)
+
+    @Test fun parseInfoWithChapters() {
+        val json = """{"title":"Full Album","duration":600,"url":"https://x/a.m4a","protocol":"https","http_headers":{"User-Agent":"UA"},
+            "chapters":[{"start_time":0,"end_time":200,"title":"01. Intro"},{"start_time":200,"end_time":600,"title":"Song Two"}]}"""
+        // a search ("ytsearch1:") prints one JSON line per video, with other text around it
+        val i = Parsers.parseInfo("[youtube] something\n" + json.replace("\n", "") + "\n")
+        assertEquals(2, i.chapters.size)
+        assertEquals("https://x/a.m4a", i.stream.url)
+        assertEquals(600.0, i.durationSeconds!!, 0.1)
+        assertTrue(Parsers.parseInfo("""{"url":"https://x"}""").chapters.isEmpty())
+    }
+
+    @Test fun cleanTitles() {
+        assertEquals("Intro", C.cleanTitle("01. Intro"))
+        assertEquals("Song", C.cleanTitle("3) Song"))
+        assertEquals("Song", C.cleanTitle("0:00 Song"))
+        assertEquals("Song", C.cleanTitle("[03:20] - Song"))
+        assertEquals("1999", C.cleanTitle("1999"))
+        assertEquals("Artist - Song", C.cleanTitle("12 - Artist - Song"))
+    }
+
+    @Test fun worthSplitting() {
+        assertTrue(C.worthSplitting(listOf(ch(0.0, 200.0, "a"), ch(200.0, 400.0, "b"))))
+        assertFalse(C.worthSplitting(listOf(ch(0.0, 200.0, "a"))))
+        // "Intro / Outro" markers of a few seconds are not songs
+        assertFalse(C.worthSplitting(listOf(ch(0.0, 10.0, "Intro"), ch(10.0, 300.0, "Song"), ch(300.0, 305.0, "Outro"))))
+    }
+
+    @Test fun chapterTrack() {
+        val video = Track("https://youtu.be/x", "Band - Full Album", "Band - Topic", 600.0, "thumb")
+        val t = C.trackFor(ch(0.0, 200.0, "01. First Song"), video, 1, 2)
+        assertEquals("Band - First Song", t.title)
+        assertEquals(200.0, t.durationSeconds!!, 0.1)
+        assertEquals("thumb", t.thumbnail)
+        assertEquals("Other - Song", C.trackFor(ch(0.0, 200.0, "Other - Song"), video, 2, 2).title)
+    }
+
+    @Test fun cutArgs() {
+        val a = C.cutArgs("in.mp3", "out.mp3", ch(7.0, 14.0, "Two"), "Two", "Album", 2, 3)
+        assertEquals("7.000", a[a.indexOf("-ss") + 1])
+        assertTrue(a.containsAll(listOf("title=Two", "album=Album", "track=2/3", "1:v?", "attached_pic")))
+        assertTrue(C.cutArgs("in.opus", "out.opus", ch(0.0, 1.0, "x"), "x", "A", 1, 1).contains("-metadata:s:a:0"))
+    }
+
+    @Test fun splitDownloadsKeepChapterTimes() {
+        val a = YtDlpArgs.build(Track("u", "t"), "mp3", "/w", split = true)
+        assertFalse(a.contains("--sponsorblock-remove"))
+        assertTrue(YtDlpArgs.build(Track("u", "t"), "mp3", "/w").contains("--sponsorblock-remove"))
+    }
+
+    @Test fun historyKeepsChapters() {
+        val H = com.polemarxos.musicdownloader.engine.History
+        val item = com.polemarxos.musicdownloader.engine.DownloadItem("1", Track("u", "T"), chapters = listOf(ch(0.0, 100.0, "A"), ch(100.0, 200.0, "B")))
+        assertEquals(item.chapters, H.fromJson(H.toJson(listOf(item))).single().chapters)
+    }
+}

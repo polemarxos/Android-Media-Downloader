@@ -99,9 +99,10 @@ object Parsers {
         )
     }
 
-    /** yt-dlp `-f … -j` output → the chosen format's stream URL and the headers it needs. */
-    fun parseStream(json: String): Engine.Stream {
-        val o = JSONObject(json.trim())
+    /** yt-dlp `-f … -j` output (for a search: one JSON line per video, the first is used) → stream + chapters. */
+    fun parseInfo(output: String): Engine.Info {
+        val line = output.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("{") } ?: throw RuntimeException("No playable stream found")
+        val o = JSONObject(line)
         var url = o.optString("url")
         var headers = o.optJSONObject("http_headers")
         var protocol = o.optString("protocol")
@@ -114,6 +115,20 @@ object Parsers {
         if (!url.startsWith("http")) throw RuntimeException("No playable stream found")
         val map = mutableMapOf<String, String>()
         headers?.keys()?.forEach { k -> map[k] = headers.optString(k) }
-        return Engine.Stream(url, map, protocol.contains("m3u8") || url.contains(".m3u8"))
+        val chapters = mutableListOf<Chapter>()
+        o.optJSONArray("chapters")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val c = arr.optJSONObject(i) ?: continue
+                chapters += Chapter(c.optDouble("start_time", 0.0), c.optDouble("end_time", 0.0), c.optString("title").ifBlank { "Part ${i + 1}" })
+            }
+        }
+        return Engine.Info(
+            stream = Engine.Stream(url, map, protocol.contains("m3u8") || url.contains(".m3u8")),
+            chapters = chapters.filter { it.end > it.start },
+            durationSeconds = o.optDouble("duration", Double.NaN).takeIf { !it.isNaN() },
+            title = o.optString("title"),
+        )
     }
+
+    fun parseStream(json: String): Engine.Stream = parseInfo(json).stream
 }

@@ -17,6 +17,9 @@ data class Track(
     val known: KnownSong? = null,
 )
 
+/** A chapter of a long video (e.g. one song of a full album video). Times in seconds. */
+data class Chapter(val start: Double, val end: Double, val title: String)
+
 data class KnownSong(val artist: String, val title: String, val album: String? = null)
 
 /** What a pasted link turned out to be. */
@@ -41,4 +44,6 @@ data class DownloadItem(
     val error: String? = null,
     val fileUri: String? = null,
     val fileName: String? = null,
+    /** Split the video into one song per chapter. */
+    val chapters: List<Chapter>? = null,
 )

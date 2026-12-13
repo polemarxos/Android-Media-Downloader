@@ -1,5 +1,13 @@
 # Changes
 
+## 1.3.0
+- Songs start playing much faster: the download engine now keeps its cache (before, every song started from zero), and the first results are prepared in the background while you look at the list.
+- Pasted or shared links (Spotify, YouTube, SoundCloud) now open as a list of songs: tap a song to listen, tap ⬇ to download it, or use "Download all" / "Follow".
+- Select several songs: long-press a song in the results, tap others, then "Download". Songs you already have are skipped.
+- Chapters: when a long video (a full album, a mix) has chapters, the app tells you and asks whether to split it into separate songs. Each song gets its own name, album cover and lyrics when they can be found.
+- One search instead of three tabs: it searches YouTube Music (official songs first) and YouTube together. For Spotify or SoundCloud, paste a link.
+- Clearer hints that Spotify links work: a "Paste a Spotify / YouTube / SoundCloud link" button under the search box, which lights up when you have copied a link.
+
 ## 1.2.0
 - Music keeps playing in the background, with controls on the lock screen and in the notification. Downloaded songs play one after another (next / previous).
 - Lyrics: the player shows them (synced lyrics follow the song), and they are saved in every downloaded song.

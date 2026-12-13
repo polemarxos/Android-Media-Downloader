@@ -96,6 +96,11 @@ class DownloadService : Service() {
             }
             waitingForWifi = false
             val item = Downloads.claimNext() ?: return
+            process(item, settings)
+        }
+    }
+
+    private suspend fun process(item: DownloadItem, settings: Settings) {
             val work = File(cacheDir, "downloads/${item.id}")
             try {
                 val files = Engine.download(item, settings.format, work) { p, line ->
@@ -103,6 +108,11 @@ class DownloadService : Service() {
                     Downloads.update(item.id) {
                         it.copy(progress = if (p >= 0) p / 100f else it.progress, detail = text ?: it.detail)
                     }
+                }
+                val chapters = item.chapters
+                if (!chapters.isNullOrEmpty()) {
+                    saveChapters(item, files.first(), chapters, settings)
+                    return
                 }
                 if (settings.trimSilence) {
                     Downloads.update(item.id) { it.copy(detail = "Trimming silence…") }
@@ -136,7 +146,30 @@ class DownloadService : Service() {
             } finally {
                 work.deleteRecursively()
             }
+    }
+
+    /** One video → one song per chapter, each trimmed, with its own album info, cover and lyrics. */
+    private suspend fun saveChapters(item: DownloadItem, file: File, chapters: List<Chapter>, settings: Settings) {
+        val album = item.track.known?.title ?: item.track.title
+        Downloads.update(item.id) { it.copy(detail = "Splitting into ${chapters.size} songs…") }
+        val parts = Chapters.split(applicationContext, file, chapters, album)
+        val folder = item.folder ?: Links.safeName(album)
+        val children = mutableListOf<DownloadItem>()
+        parts.forEachIndexed { i, part ->
+            val n = i + 1
+            Downloads.update(item.id) { it.copy(progress = n.toFloat() / parts.size, detail = "Song $n of ${parts.size}: finding cover & lyrics…") }
+            if (settings.trimSilence) SilenceTrimmer.trim(applicationContext, part)
+            val chapterTrack = Chapters.trackFor(chapters[i], item.track, n, parts.size)
+            val ready = if (settings.albumInfo || settings.lyrics)
+                Enricher.enrich(applicationContext, part, chapterTrack, settings.albumInfo, settings.lyrics) else part
+            val saved = MusicStore.save(applicationContext, ready, folder)
+            children += DownloadItem(
+                id = "${item.id}-$n", track = chapterTrack, folder = folder, status = DownloadStatus.Done, progress = 1f,
+                detail = MusicStore.folderLabel(folder), fileUri = saved.uri.toString(), fileName = saved.name,
+            )
+            doneCountA.incrementAndGet()
         }
+        Downloads.replace(item.id, children)
     }
 
     @OptIn(FlowPreview::class)

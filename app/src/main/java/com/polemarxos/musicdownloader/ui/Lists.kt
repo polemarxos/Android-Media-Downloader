@@ -95,59 +95,98 @@ fun Thumb(url: String?, size: Int = 56, overlay: (@Composable () -> Unit)? = nul
 private fun subtitle(t: Track) =
     listOf(t.uploader, Links.formatDuration(t.durationSeconds)).filter { it.isNotBlank() }.joinToString(" · ")
 
-/** Search results: tap = listen, download icon = download. */
+/** Search results: tap = listen, download icon = download, long-press = select several to download. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ResultList(vm: MainViewModel, results: List<Track>) {
     val downloads by Downloads.items.collectAsState()
     val library by Library.songs.collectAsState()
     val player by Player.state.collectAsState()
-    LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-        items(results) { t ->
-            val state = downloads.lastOrNull { it.track.url == t.url }?.status
-            val inLibrary = remember(library, t) { Library.findCopy(t) != null }
-            val current = player.track?.url == t.url && !player.local
-            Row(
-                Modifier.fillMaxWidth()
-                    .background(if (current) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else Color.Transparent)
-                    .clickable { vm.play(t) }
-                    .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Thumb(t.thumbnail, overlay = if (!current) null else ({
-                    when {
-                        player.loading -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
-                        player.playing -> Icon(Icons.Rounded.GraphicEq, "Playing", tint = Color.White)
-                        else -> Icon(Icons.Rounded.PlayArrow, "Paused", tint = Color.White)
-                    }
-                }))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val sub = subtitle(t)
-                    if (sub.isNotEmpty()) Small(sub)
-                    if (inLibrary || state == DownloadStatus.Done) {
-                        Text("In your music", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    when (state) {
-                        DownloadStatus.Queued, DownloadStatus.Running ->
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                        DownloadStatus.Done -> IconButton(onClick = { vm.download(t) }) {
-                            Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = MaterialTheme.colorScheme.primary)
-                        }
-                        else -> IconButton(onClick = { vm.download(t) }) {
-                            Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
-                        }
+    val haptics = LocalHapticFeedback.current
+    var selected by remember(results) { mutableStateOf(emptySet<String>()) }
+    val selecting = selected.isNotEmpty()
+    Column(Modifier.fillMaxSize()) {
+        if (selecting) {
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Stop selecting") }
+                    Text("${selected.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = { selected = results.map { it.url }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Select all") }
+                    TextButton(onClick = {
+                        vm.downloadMany(results.filter { it.url in selected })
+                        selected = emptySet()
+                    }) {
+                        Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Download")
                     }
                 }
             }
         }
-        if (vm.canLoadMore) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                    if (vm.loadingMore) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
-                    else TextButton(onClick = { vm.loadMore() }) { Text("Load more") }
+        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(results) { t ->
+                val state = downloads.lastOrNull { it.track.url == t.url }?.status
+                val inLibrary = remember(library, t) { Library.findCopy(t) != null }
+                val current = player.track?.url == t.url && !player.local
+                val isSelected = t.url in selected
+                val toggle = { selected = if (isSelected) selected - t.url else selected + t.url }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(
+                            when {
+                                isSelected -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                                current -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                else -> Color.Transparent
+                            }
+                        )
+                        .combinedClickable(
+                            onClick = { if (selecting) toggle() else vm.play(t) },
+                            onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); toggle() },
+                        )
+                        .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Thumb(t.thumbnail, overlay = when {
+                        isSelected -> ({ Icon(Icons.Rounded.CheckCircle, "Selected", tint = Color.White) })
+                        !current -> null
+                        else -> ({
+                            when {
+                                player.loading -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
+                                player.playing -> Icon(Icons.Rounded.GraphicEq, "Playing", tint = Color.White)
+                                else -> Icon(Icons.Rounded.PlayArrow, "Paused", tint = Color.White)
+                            }
+                        })
+                    })
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val sub = subtitle(t)
+                        if (sub.isNotEmpty()) Small(sub)
+                        if (inLibrary || state == DownloadStatus.Done) {
+                            Text("In your music", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        when {
+                            selecting -> Unit
+                            t.url in vm.checking || state == DownloadStatus.Queued || state == DownloadStatus.Running ->
+                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            state == DownloadStatus.Done -> IconButton(onClick = { vm.download(t) }) {
+                                Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            else -> IconButton(onClick = { vm.download(t) }) {
+                                Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+            if (vm.canLoadMore) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                        if (vm.loadingMore) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+                        else TextButton(onClick = { vm.loadMore() }) { Text("Load more") }
+                    }
                 }
             }
         }

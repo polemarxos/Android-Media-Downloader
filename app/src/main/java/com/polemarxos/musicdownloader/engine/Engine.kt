@@ -7,6 +7,8 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -45,6 +47,7 @@ object Engine {
     fun start(context: Context) {
         if (_state.value == State.Ready) return
         try {
+            cacheDir = java.io.File(context.cacheDir, "yt-dlp").apply { mkdirs() }.absolutePath
             YoutubeDL.getInstance().init(context)
             FFmpeg.getInstance().init(context)
             _version.value = YoutubeDL.getInstance().version(context) ?: ""
@@ -61,8 +64,12 @@ object Engine {
         if (s == State.Failed) throw IllegalStateException("The download engine could not start: $startError")
     }
 
+    /** yt-dlp's cache (YouTube player code, solved signatures). Without it every run starts from zero – slow. */
+    private var cacheDir: String? = null
+
     private suspend fun run(request: YoutubeDLRequest, id: String, progress: ((Float, String) -> Unit)? = null): String {
         awaitReady()
+        cacheDir?.let { request.addOption("--cache-dir", it) }
         updateLock.withLock { } // if yt-dlp is being updated right now, wait for it to finish
         try {
             return YoutubeDL.getInstance().execute(request, id) { p, _, line -> progress?.invoke(p, line) }.out
@@ -74,6 +81,38 @@ object Engine {
     }
 
     data class SearchPage(val tracks: List<Track>, val more: Boolean, val continuation: String? = null)
+
+    /** Where a combined search is: how many YouTube results were fetched, and YouTube Music's next page. */
+    data class SearchState(val youtubeCount: Int = 0, val musicToken: String? = null, val musicDone: Boolean = false)
+
+    data class CombinedPage(val tracks: List<Track>, val state: SearchState, val more: Boolean)
+
+    private fun videoId(url: String) = Regex("""[?&]v=([\w-]{11})""").find(url)?.groupValues?.get(1)
+        ?: Regex("""youtu\.be/([\w-]{11})""").find(url)?.groupValues?.get(1) ?: url
+
+    /**
+     * The search: YouTube Music songs first (official tracks with artist, album and cover), then YouTube
+     * videos, without doubles. [shown] = results already in the list (to skip doubles on "Load more").
+     */
+    suspend fun searchAll(query: String, state: SearchState = SearchState(), shown: List<Track> = emptyList()): CombinedPage =
+        coroutineScope {
+            val music = async(Dispatchers.IO) {
+                if (state.musicDone) null else runCatching { YtMusic.search(query.trim(), state.musicToken) }.getOrNull()
+            }
+            val youtube = async { search(query, Source.YouTube, start = state.youtubeCount) }
+            val m = music.await()
+            val y = runCatching { youtube.await() }
+            if (m == null && y.isFailure) throw y.exceptionOrNull()!!
+            val seen = shown.map { videoId(it.url) }.toMutableSet()
+            val out = mutableListOf<Track>()
+            for (t in (m?.tracks.orEmpty() + y.getOrNull()?.tracks.orEmpty())) if (seen.add(videoId(t.url))) out += t
+            val next = SearchState(
+                youtubeCount = state.youtubeCount + (y.getOrNull()?.tracks?.size ?: 0),
+                musicToken = m?.continuation,
+                musicDone = m == null || m.continuation == null,
+            )
+            CombinedPage(out, next, (y.getOrNull()?.more == true) || !next.musicDone)
+        }
 
     /**
      * One page of search results. [start] = how many results are already shown ("Load more").
@@ -131,18 +170,41 @@ object Engine {
     /** A direct audio stream for listening before downloading. */
     data class Stream(val url: String, val headers: Map<String, String>, val isHls: Boolean)
 
-    private val streamCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Stream>>()
+    /** Everything one full yt-dlp look-up gives: the stream to play and the video's chapters. */
+    data class Info(val stream: Stream, val chapters: List<Chapter>, val durationSeconds: Double?, val title: String)
 
-    suspend fun stream(url: String): Stream = withContext(Dispatchers.IO) {
-        streamCache[url]?.let { (time, s) -> if (System.currentTimeMillis() - time < 30 * 60_000) return@withContext s }
-        val req = YoutubeDLRequest(url)
-        req.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
-        req.addOption("--no-playlist")
-        req.addOption("-j")
-        req.addOption("--no-warnings")
-        val s = Parsers.parseStream(run(req, "play-${System.nanoTime()}"))
-        streamCache[url] = System.currentTimeMillis() to s
-        s
+    private val infoCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Info>>()
+    private val infoLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    fun cachedInfo(url: String): Info? =
+        infoCache[url]?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000 }?.second
+
+    /** Stream + chapters of a song (cached 30 min; a second caller for the same song waits for the first). */
+    suspend fun info(url: String): Info = withContext(Dispatchers.IO) {
+        cachedInfo(url)?.let { return@withContext it }
+        infoLocks.getOrPut(url) { Mutex() }.withLock {
+            cachedInfo(url)?.let { return@withLock it }
+            val req = YoutubeDLRequest(url)
+            req.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
+            req.addOption("--no-playlist")
+            req.addOption("-j")
+            req.addOption("--no-warnings")
+            // Only the stream is needed: skip YouTube's extra DASH/HLS manifest requests.
+            req.addOption("--extractor-args", "youtube:skip=dash,hls,translated_subs")
+            val i = Parsers.parseInfo(run(req, "info-${System.nanoTime()}"))
+            infoCache[url] = System.currentTimeMillis() to i
+            i
+        }
+    }
+
+    suspend fun stream(url: String): Stream = info(url).stream
+
+    /** Looks up the first songs of a list in the background, so tapping them plays right away. */
+    suspend fun prefetch(tracks: List<Track>) {
+        for (t in tracks) {
+            if (cachedInfo(t.url) != null) continue
+            runCatching { info(t.url) }
+        }
     }
 
     /** Downloads one song as audio into [workDir]; returns the audio file(s). */
@@ -155,7 +217,7 @@ object Engine {
         workDir.deleteRecursively()
         workDir.mkdirs()
         val req = YoutubeDLRequest(item.track.url)
-        req.addCommands(YtDlpArgs.build(item.track, format, workDir.absolutePath))
+        req.addCommands(YtDlpArgs.build(item.track, format, workDir.absolutePath, split = !item.chapters.isNullOrEmpty()))
         run(req, item.id, progress)
         val files = workDir.listFiles().orEmpty()
             .filter { it.isFile && it.extension.lowercase() in YtDlpArgs.audioExtensions }

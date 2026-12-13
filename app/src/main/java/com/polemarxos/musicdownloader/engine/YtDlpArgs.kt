@@ -12,16 +12,17 @@ object YtDlpArgs {
     private fun literalFrom(value: String) =
         "#" + value.replace("%", "%%").replace(":", "\\:").trimEnd('\\')
 
-    fun build(track: Track, format: String, outputDir: String): List<String> {
+    fun build(track: Track, format: String, outputDir: String, split: Boolean = false): List<String> {
         val f = if (format in formats) format else "mp3"
         val args = mutableListOf(
             "--no-playlist",
             "--no-mtime",
             "-x", "--audio-format", f, "--audio-quality", "0",
             "--embed-metadata",
-            // Skip the talking / non-music parts of music videos when SponsorBlock knows them.
-            "--sponsorblock-remove", "music_offtopic",
         )
+        // Skip the talking / non-music parts of music videos when SponsorBlock knows them.
+        // Not when splitting into chapters: cutting parts out would move the chapter times.
+        if (!split) args += listOf("--sponsorblock-remove", "music_offtopic")
         if (f == "mp3" || f == "m4a") {
             args += listOf("--embed-thumbnail", "--convert-thumbnails", "jpg", "--ppa", SQUARE_COVER)
         }

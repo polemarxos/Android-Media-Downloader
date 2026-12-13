@@ -47,15 +47,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = Settings(app)
 
     var query by mutableStateOf("")
-    var source by mutableStateOf(settings.source)
-        private set
     var results by mutableStateOf<List<Track>>(emptyList())
         private set
     var canLoadMore by mutableStateOf(false)
         private set
     var loadingMore by mutableStateOf(false)
         private set
-    private var continuation: String? = null
+    private var searchState = Engine.SearchState()
 
     var history by mutableStateOf(settings.searchHistory)
         private set
@@ -68,8 +66,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var readingLink by mutableStateOf(false)
         private set
-    var collection by mutableStateOf<LinkContent?>(null)
+    /** The pasted link that the results list shows (playlist, album or song), or null for a search. */
+    var linkContent by mutableStateOf<LinkContent?>(null)
         private set
+
+    /** "This video has chapters – split it?" */
+    data class ChapterQuestion(val track: Track, val chapters: List<com.polemarxos.musicdownloader.engine.Chapter>)
+    var chapterQuestion by mutableStateOf<ChapterQuestion?>(null)
+        private set
+
+    /** Songs whose chapters are being checked before downloading (shows a spinner). */
+    var checking by mutableStateOf(emptySet<String>())
+        private set
+
+    private var prefetchJob: Job? = null
+
+    /** Looks up the first songs in the background so tapping them plays right away. */
+    private fun prefetch(tracks: List<Track>) {
+        prefetchJob?.cancel()
+        prefetchJob = viewModelScope.launch { Engine.prefetch(tracks.take(5)) }
+    }
     /** A one-time message for the snackbar. */
     var message by mutableStateOf<String?>(null)
 
@@ -134,11 +150,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (settings.checkAppUpdates) checkForUpdates(manual = false)
     }
 
-    fun changeSource(s: Source) {
-        source = s
-        settings.source = s
-        if (searchedFor != null && !isLink && query.isNotBlank()) search()
-    }
 
     fun submit() {
         if (query.isBlank()) return
@@ -196,10 +207,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchJob = viewModelScope.launch {
             searching = true
             try {
-                val page = Engine.search(q, source)
+                val page = Engine.searchAll(q)
+                linkContent = null
                 results = page.tracks
+                prefetch(page.tracks)
                 canLoadMore = page.more
-                continuation = page.continuation
+                searchState = page.state
                 searchedFor = q
             } catch (e: CancellationException) {
                 throw e
@@ -217,12 +230,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             loadingMore = true
             try {
-                val page = Engine.search(q, source, start = results.size, continuation = continuation)
-                val known = results.map { it.url }.toSet()
-                val add = page.tracks.filter { it.url !in known }
-                results = results + add
-                canLoadMore = page.more && add.isNotEmpty()
-                continuation = page.continuation
+                val page = Engine.searchAll(q, searchState, results)
+                results = results + page.tracks
+                canLoadMore = page.more && page.tracks.isNotEmpty()
+                searchState = page.state
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -240,14 +251,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             readingLink = true
             try {
                 val content = Engine.readLink(url)
-                when {
-                    content.tracks.isEmpty() -> message = "Nothing to download in this link"
-                    !content.isCollection && content.tracks.size == 1 -> {
-                        Downloads.add(getApplication(), content.tracks)
-                        message = "Downloading “${content.tracks[0].title}”"
-                        query = ""
-                    }
-                    else -> collection = content
+                if (content.tracks.isEmpty()) {
+                    message = "Nothing to play or download in this link"
+                } else {
+                    linkContent = content
+                    results = content.tracks
+                    searchedFor = null
+                    canLoadMore = false
+                    prefetch(content.tracks)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -259,18 +270,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun downloadCollection(tracks: List<Track>, follow: Boolean = false) {
-        val c = collection ?: return
-        collection = null
-        if (follow && c.url.isNotBlank()) Followed.follow(c.url, c.title, c.tracks)
-        if (tracks.isEmpty()) { if (follow) message = "Following “${c.title}”"; return }
-        Downloads.add(getApplication(), tracks, folder = c.title)
-        message = (if (tracks.size == 1) "Downloading 1 song" else "Downloading ${tracks.size} songs") + if (follow) " · following" else ""
+    /** The results came from this link (and the box still shows it). */
+    val showingLink: Boolean
+        get() = linkContent != null && Links.extractUrl(query)?.let { it == linkContent?.url } == true
+
+    fun closeLink() {
+        linkContent = null
+        results = emptyList()
         query = ""
     }
 
-    fun dismissCollection() {
-        collection = null
+    /** Downloads several songs; ones already in the music folder or in the list are skipped. */
+    fun downloadMany(tracks: List<Track>) {
+        val active = Downloads.items.value.filter { it.status != DownloadStatus.Failed && it.status != DownloadStatus.Cancelled }
+            .map { it.track.url }.toSet()
+        val (skip, take) = tracks.partition { it.url in active || Library.findCopy(it) != null }
+        val folder = linkContent?.takeIf { it.isCollection && showingLink }?.title
+        if (take.isNotEmpty()) Downloads.add(getApplication(), take, folder)
+        message = buildString {
+            append(if (take.size == 1) "Downloading 1 song" else "Downloading ${take.size} songs")
+            if (skip.isNotEmpty()) append(" · ${skip.size} already in your music, skipped")
+        }
+    }
+
+    /** Follow the open playlist: Sync then downloads every song you don't have yet, now and later. */
+    fun followLink() {
+        val c = linkContent ?: return
+        val have = c.tracks.filter { t -> Library.findCopy(t) != null || Downloads.items.value.any { it.track.url == t.url } }
+        Followed.follow(c.url, c.title, have)
+        message = "Following “${c.title}” – Sync it in Playlists"
     }
 
     /** Download icon: warns first when the song is already in the music folder or in the list. */
@@ -284,14 +312,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 message = "“${track.title}” is already downloading"
             copy != null -> duplicate = DuplicateQuestion(track, (if (copy.folder.isNotEmpty()) copy.folder + "/" else "") + copy.name)
             inList != null -> duplicate = DuplicateQuestion(track, inList.fileName ?: track.title)
-            else -> Downloads.add(getApplication(), listOf(track))
+            else -> downloadChecked(track)
         }
     }
 
     fun downloadAnyway() {
         val d = duplicate ?: return
         duplicate = null
-        Downloads.add(getApplication(), listOf(d.track))
+        downloadChecked(d.track)
+    }
+
+    /** Long videos may have chapters (albums, mixes): ask whether to split them into songs. */
+    private fun downloadChecked(track: Track) {
+        val d = track.durationSeconds
+        val mayHaveChapters = track.known == null && !track.url.startsWith("ytsearch") && (d == null || d >= 6 * 60)
+        if (!mayHaveChapters) { Downloads.add(getApplication(), listOf(track)); return }
+        val cached = Engine.cachedInfo(track.url)
+        if (cached != null) { askOrDownload(track, cached.chapters); return }
+        viewModelScope.launch {
+            checking = checking + track.url
+            val chapters = runCatching { Engine.info(track.url).chapters }.getOrDefault(emptyList())
+            checking = checking - track.url
+            askOrDownload(track, chapters)
+        }
+    }
+
+    private fun askOrDownload(track: Track, chapters: List<com.polemarxos.musicdownloader.engine.Chapter>) {
+        if (com.polemarxos.musicdownloader.engine.Chapters.worthSplitting(chapters)) chapterQuestion = ChapterQuestion(track, chapters)
+        else Downloads.add(getApplication(), listOf(track))
+    }
+
+    fun answerChapters(split: Boolean) {
+        val q = chapterQuestion ?: return
+        chapterQuestion = null
+        Downloads.add(getApplication(), listOf(q.track), chapters = if (split) q.chapters else null)
+        message = if (split) "Downloading – it will be split into ${q.chapters.size} songs" else "Downloading as one file"
+    }
+
+    fun dismissChapters() {
+        chapterQuestion = null
     }
 
     fun dismissDuplicate() {

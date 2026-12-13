@@ -41,9 +41,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -145,7 +142,7 @@ fun MainScreen(vm: MainViewModel, tab: MutableIntState) {
     }
 
     if (showSettings) SettingsSheet(vm) { showSettings = false }
-    vm.collection?.let { CollectionDialog(it, vm) }
+    ChapterDialog(vm)
     UpdateDialog(vm)
     DuplicateDialog(vm)
     DuplicatesFinder(vm)
@@ -167,7 +164,7 @@ private fun SearchTab(vm: MainViewModel) {
             onValueChange = { vm.onQueryChange(it) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                 .onFocusChanged { focused = it.isFocused },
-            placeholder = { Text("Search songs or paste a link") },
+            placeholder = { Text("Search, or paste a Spotify / YouTube link") },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
                 if (vm.query.isNotEmpty()) {
@@ -187,9 +184,11 @@ private fun SearchTab(vm: MainViewModel) {
             keyboardActions = KeyboardActions(onAny = { focus.clearFocus(); vm.submit() }),
         )
 
-        if (isLink) {
+        if (isLink && vm.showingLink) {
+            vm.linkContent?.let { LinkHeader(vm, it) }
+        } else if (isLink) {
             val kind = when {
-                Links.isSpotify(vm.query) -> "Spotify link – songs are found on YouTube"
+                Links.isSpotify(vm.query) -> "Spotify link – you can listen to the songs and download them (found on YouTube)"
                 else -> "Link – a song, playlist or album"
             }
             Text(
@@ -208,21 +207,13 @@ private fun SearchTab(vm: MainViewModel) {
                     Spacer(Modifier.width(12.dp))
                     Text("Reading link…")
                 } else {
-                    Icon(Icons.Rounded.Download, null)
+                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Download")
+                    Text("Show songs")
                 }
             }
         } else {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Source.entries.forEachIndexed { i, s ->
-                    SegmentedButton(
-                        selected = vm.source == s,
-                        onClick = { vm.changeSource(s) },
-                        shape = SegmentedButtonDefaults.itemShape(i, Source.entries.size),
-                    ) { Text(s.label) }
-                }
-            }
+            if (vm.query.isEmpty() && !focused) PasteHint(vm)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -249,13 +240,14 @@ private fun SearchTab(vm: MainViewModel) {
                 CenterMessage("Getting ready…", "The first start takes a few seconds.", busy = true)
             engine == Engine.State.Failed ->
                 CenterMessage("The download engine could not start", Engine.startError ?: "")
-            vm.searching -> CenterMessage("Searching ${vm.source.label}…", null, busy = true)
-            isLink -> Unit
-            vm.results.isEmpty() && vm.searchedFor != null -> CenterMessage("No results", "Try other words or the other source.")
+            vm.searching -> CenterMessage("Searching…", null, busy = true)
+            isLink && !vm.showingLink -> Unit
+            vm.results.isEmpty() && vm.searchedFor != null -> CenterMessage("No results", "Try other words.")
             vm.results.isEmpty() -> CenterMessage(
                 "Find a song",
-                "Search YouTube, YouTube Music or SoundCloud – tap a song to listen, tap the download icon to save it. Or paste a YouTube, SoundCloud or Spotify link (songs, playlists, albums). " +
-                    "You can also share a link to this app.",
+                "Search YouTube and YouTube Music. Tap a song to listen, tap ⬇ to download it, " +
+                    "long-press to pick several.\n\nFor Spotify or SoundCloud: copy the link of a song, album or playlist " +
+                    "(Share → Copy link) and paste it in the box – or share it straight to Music Downloader.",
                 icon = true,
             )
             else -> ResultList(vm, vm.results)

@@ -24,9 +24,9 @@ object Downloads {
         }
     }
 
-    fun add(context: Context, tracks: List<Track>, folder: String? = null) {
+    fun add(context: Context, tracks: List<Track>, folder: String? = null, chapters: List<Chapter>? = null) {
         if (tracks.isEmpty()) return
-        val new = tracks.map { DownloadItem(id = UUID.randomUUID().toString(), track = it, folder = folder) }
+        val new = tracks.map { DownloadItem(id = UUID.randomUUID().toString(), track = it, folder = folder, chapters = chapters) }
         _items.update { it + new }
         DownloadService.start(context)
     }
@@ -85,6 +85,11 @@ object Downloads {
 
     fun remove(id: String) {
         _items.update { list -> list.filterNot { it.id == id && it.status != DownloadStatus.Running } }
+    }
+
+    /** Replaces one entry by several (a video split into its chapters). */
+    fun replace(id: String, items: List<DownloadItem>) {
+        _items.update { list -> list.flatMap { if (it.id == id) items else listOf(it) } }
     }
 
     /** Removes these entries from the list (running ones are left alone). */

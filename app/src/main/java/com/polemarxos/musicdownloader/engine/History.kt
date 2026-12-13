@@ -27,6 +27,11 @@ object History {
                 d.fileUri?.let { put("fileUri", it) }
                 d.fileName?.let { put("fileName", it) }
                 if (status == DownloadStatus.Done) put("detail", d.detail)
+                d.chapters?.let { cs ->
+                    put("chapters", JSONArray().apply {
+                        cs.forEach { c -> put(JSONObject().put("start", c.start).put("end", c.end).put("title", c.title)) }
+                    })
+                }
             })
         }
         return arr.toString()
@@ -55,6 +60,11 @@ object History {
                 error = o.optStringOrNull("error"),
                 fileUri = o.optStringOrNull("fileUri"),
                 fileName = o.optStringOrNull("fileName"),
+                chapters = o.optJSONArray("chapters")?.let { a ->
+                    (0 until a.length()).mapNotNull { j ->
+                        a.optJSONObject(j)?.let { c -> Chapter(c.getDouble("start"), c.getDouble("end"), c.getString("title")) }
+                    }
+                },
             )
         }
     }
