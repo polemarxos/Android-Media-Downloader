@@ -16,6 +16,14 @@ object Downloads {
         _items.update { if (it.isEmpty()) items else it }
     }
 
+    /** Adds already-saved songs at the start (oldest end) of the list, skipping files the list has. */
+    fun addFinished(songs: List<DownloadItem>) {
+        _items.update { list ->
+            val known = list.mapNotNull { it.fileUri }.toSet()
+            songs.filter { it.fileUri !in known } + list
+        }
+    }
+
     fun add(context: Context, tracks: List<Track>, folder: String? = null) {
         if (tracks.isEmpty()) return
         val new = tracks.map { DownloadItem(id = UUID.randomUUID().toString(), track = it, folder = folder) }

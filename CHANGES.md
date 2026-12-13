@@ -1,5 +1,8 @@
 # Changes
 
+## 1.1.1
+- Your earlier downloads are back in the Downloads list: the songs already in Music/Music Downloader are added to it once (the list was empty after updating from 1.0.0, which didn't save it).
+
 ## 1.1.0
 - Tap a song to listen to it before downloading; tap the download icon to download. A small player with a seek bar shows at the bottom.
 - Tap a finished download to play it.

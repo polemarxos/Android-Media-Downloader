@@ -34,6 +34,11 @@ class Settings(context: Context) {
         get() = p.getLong("lastEngineUpdate", 0)
         set(v) = p.edit().putLong("lastEngineUpdate", v).apply()
 
+    /** The songs already in the music folder were added to the Downloads list once. */
+    var libraryImported: Boolean
+        get() = p.getBoolean("libraryImported", false)
+        set(v) = p.edit().putBoolean("libraryImported", v).apply()
+
     /** A version the user chose to skip in the update dialog. */
     var skippedVersion: String
         get() = p.getString("skippedVersion", "") ?: ""

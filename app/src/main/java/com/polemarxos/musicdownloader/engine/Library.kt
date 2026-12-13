@@ -26,6 +26,23 @@ object Library {
         val folder: String,
     ) {
         val keys: Set<String> by lazy { Dupes.keysFor(name, title, artist) }
+
+        /** A finished entry for the Downloads list. */
+        fun toDownloadItem() = DownloadItem(
+            id = "lib-$uri",
+            track = Track(
+                url = uri.toString(),
+                title = title?.takeIf { it.isNotBlank() } ?: name.substringBeforeLast('.'),
+                uploader = artist ?: "",
+                durationSeconds = if (durationMs > 0) durationMs / 1000.0 else null,
+            ),
+            folder = folder.ifEmpty { null },
+            status = DownloadStatus.Done,
+            progress = 1f,
+            detail = MusicStore.folderLabel(folder.ifEmpty { null }),
+            fileUri = uri.toString(),
+            fileName = name,
+        )
     }
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
