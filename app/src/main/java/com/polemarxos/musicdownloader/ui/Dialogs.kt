@@ -24,6 +24,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +43,9 @@ import com.polemarxos.musicdownloader.UpdateState
 import com.polemarxos.musicdownloader.engine.Engine
 import com.polemarxos.musicdownloader.engine.LinkContent
 import com.polemarxos.musicdownloader.engine.Library
+import com.polemarxos.musicdownloader.engine.Followed
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.polemarxos.musicdownloader.engine.MusicStore
 import com.polemarxos.musicdownloader.update.Updater
 
@@ -78,6 +84,14 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
             Text("Music", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             SwitchRow("Trim silence at the start and end", vm.trimSilence, vm::changeTrimSilence)
+            SwitchRow("Find album, year, genre & album cover online", vm.albumInfo, vm::changeAlbumInfo)
+            SwitchRow("Find lyrics and save them in the song", vm.lyricsSetting, vm::changeLyrics)
+
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+            Text("Downloading", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            SwitchRow("Download only on Wi-Fi", vm.wifiOnly, vm::changeWifiOnly)
+            SwitchRow("Sync followed playlists when the app starts", vm.autoSync, vm::changeAutoSync)
+            FolderSetting(vm)
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
             Text("Updates", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             SwitchRow("Check for app updates on start", vm.checkAppUpdates, vm::changeCheckAppUpdates)
@@ -110,6 +124,31 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FolderSetting(vm: MainViewModel) {
+    var base by remember { mutableStateOf(vm.baseFolder) }
+    var name by remember { mutableStateOf(vm.folderName) }
+    val changed = base != vm.baseFolder || name.trim() != vm.folderName
+    Text("Save songs to", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        listOf("Music", "Download").forEachIndexed { i, b ->
+            SegmentedButton(
+                selected = base == b, onClick = { base = b },
+                shape = SegmentedButtonDefaults.itemShape(i, 2),
+            ) { Text("$b folder") }
+        }
+    }
+    androidx.compose.material3.OutlinedTextField(
+        value = name, onValueChange = { name = it }, singleLine = true,
+        label = { Text("Folder name") }, modifier = Modifier.fillMaxWidth(),
+        supportingText = { Text("Songs go to $base/${name.trim().ifEmpty { "Music Downloader" }}") },
+    )
+    if (changed) {
+        TextButton(onClick = { vm.changeFolder(base, name) }) { Text("Use this folder") }
+    }
+}
+
 @Composable
 private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
@@ -128,6 +167,7 @@ fun CollectionDialog(content: LinkContent, vm: MainViewModel) {
     val existing = remember(content) { content.tracks.map { Library.findCopy(it) != null } }
     val selected = remember(content) { mutableStateListOf(*Array(content.tracks.size) { !existing[it] }) }
     val count = selected.count { it }
+    var follow by remember(content) { mutableStateOf(content.isCollection && Followed.isFollowed(content.url)) }
     AlertDialog(
         onDismissRequest = { vm.dismissCollection() },
         title = { Text(content.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -146,7 +186,20 @@ fun CollectionDialog(content: LinkContent, vm: MainViewModel) {
                     TextButton(onClick = { for (i in selected.indices) selected[i] = true }) { Text("All") }
                     TextButton(onClick = { for (i in selected.indices) selected[i] = false }) { Text("None") }
                 }
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                if (content.isCollection && content.url.isNotBlank()) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { follow = !follow },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = follow, onCheckedChange = { follow = it })
+                        Column {
+                            Text("Follow this playlist")
+                            Text("Sync in Playlists downloads songs added later", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     itemsIndexed(content.tracks) { i, t ->
                         Row(
                             Modifier.fillMaxWidth().clickable { selected[i] = !selected[i] },
@@ -168,9 +221,9 @@ fun CollectionDialog(content: LinkContent, vm: MainViewModel) {
         },
         confirmButton = {
             TextButton(
-                enabled = count > 0,
-                onClick = { vm.downloadCollection(content.tracks.filterIndexed { i, _ -> selected[i] }) },
-            ) { Text(if (count == 1) "Download 1 song" else "Download $count songs") }
+                enabled = count > 0 || follow,
+                onClick = { vm.downloadCollection(content.tracks.filterIndexed { i, _ -> selected[i] }, follow) },
+            ) { Text(if (count == 0) "Follow" else if (count == 1) "Download 1 song" else "Download $count songs") }
         },
         dismissButton = { TextButton(onClick = { vm.dismissCollection() }) { Text("Cancel") } },
     )

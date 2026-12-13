@@ -20,6 +20,10 @@ class App : Application() {
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
+        val startSettings = Settings(this)
+        com.polemarxos.musicdownloader.engine.MusicStore.base = startSettings.baseFolder
+        com.polemarxos.musicdownloader.engine.MusicStore.folder = startSettings.folderName
+        com.polemarxos.musicdownloader.engine.Followed.load(this)
         // The download list survives app restarts.
         val historyFile = java.io.File(filesDir, "downloads.json")
         runCatching { Downloads.restore(History.fromJson(historyFile.readText())) }
@@ -51,6 +55,7 @@ class App : Application() {
                 val result = Engine.updateYtDlp(this@App)
                 if (!result.startsWith("Update failed")) settings.lastEngineUpdate = System.currentTimeMillis()
             }
+            if (settings.autoSync) com.polemarxos.musicdownloader.engine.Followed.syncAll(this@App)
         }
     }
 }

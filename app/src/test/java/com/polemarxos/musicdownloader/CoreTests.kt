@@ -257,3 +257,120 @@ class StreamTest {
         assertTrue(Parsers.parseStream("""{"url":"https://cf-hls-media.sndcdn.com/playlist.m3u8","protocol":"m3u8_native"}""").isHls)
     }
 }
+
+class Id3LyricsTest {
+    private fun res(name: String) = File(javaClass.classLoader!!.getResource(name)!!.toURI())
+
+    @Test fun writesUsltAndKeepsTags() {
+        // tagged.mp3: made by ffmpeg with title/artist/cover and lyrics in a TXXX:USLT field
+        val src = res("tagged.mp3").readBytes()
+        val out = com.polemarxos.musicdownloader.engine.Id3Lyrics.withLyrics(src, "Γραμμή ένα\nLine two")
+        File(System.getProperty("java.io.tmpdir"), "id3test.mp3").writeBytes(out) // checked with mutagen by hand
+        val s = String(out, Charsets.ISO_8859_1)
+        assertTrue(s.contains("USLT"))
+        assertTrue(s.contains("TIT2") && s.contains("APIC"))
+        assertFalse(s.substring(0, 200).contains("TXXX"))
+        // audio unchanged at the end
+        assertEquals(src.takeLast(1000), out.takeLast(1000))
+        // writing again replaces, not adds
+        val again = com.polemarxos.musicdownloader.engine.Id3Lyrics.withLyrics(out, "x")
+        assertEquals(1, Regex("USLT").findAll(String(again, Charsets.ISO_8859_1)).count())
+    }
+}
+
+class OnlineTest {
+    private fun res(name: String) = File(javaClass.classLoader!!.getResource(name)!!.toURI()).readText()
+    private val O = com.polemarxos.musicdownloader.engine.Online
+    private fun name(a: String, t: String) = com.polemarxos.musicdownloader.engine.SongName(a, t)
+
+    @Test fun guessesArtistAndTitle() {
+        assertEquals(name("Rick Astley", "Never Gonna Give You Up"),
+            O.guess(Track("u", "Rick Astley - Never Gonna Give You Up (Official Video) [4K Remaster]", "Rick Astley")))
+        assertEquals(name("Rick Astley", "Never Gonna Give You Up"), O.guess(Track("u", "Never Gonna Give You Up", "RickAstleyVEVO")))
+        assertEquals(name("Daft Punk", "Get Lucky"), O.guess(Track("u", "Get Lucky (feat. Pharrell Williams)", "Daft Punk - Topic")))
+        assertEquals(name("Queen", "Bohemian Rhapsody"), O.guess(Track("x", "y", known = KnownSong("Queen", "Bohemian Rhapsody"))))
+        assertEquals("McFly", O.cleanArtist("McFly"))
+    }
+
+    @Test fun picksOriginalAlbum() {
+        val rick = O.pickItunes(res("itunes.json"), name("Rick Astley", "Never Gonna Give You Up"), 213.0)!!
+        assertEquals("Whenever You Need Somebody", rick.album)
+        assertEquals("1987", rick.year)
+        assertTrue(rick.coverUrl!!.contains("1200x1200bb"))
+        val queen = O.pickItunes(res("itunes_queen.json"), name("Queen", "Bohemian Rhapsody"), 355.0)!!
+        assertEquals("A Night At The Opera", queen.album)
+        assertNull(O.pickItunes(res("itunes.json"), name("Rick Astley", "Together Forever"), 200.0))
+    }
+
+    @Test fun lyrics() {
+        val l = O.parseLrclib(res("lrclib_get.json"))!!
+        assertTrue(l.plain!!.startsWith("We're no strangers to love"))
+        assertNotNull(l.synced)
+        val lines = O.parseLrc(l.synced!!)
+        assertTrue(lines.size > 20)
+        assertTrue(lines.zipWithNext().all { (a, b) -> a.first <= b.first })
+        assertEquals(listOf(62_500L to "Hi", 64_000L to "x", 65_000L to "x"), O.parseLrc("[01:02.50] Hi\n[01:04][01:05.0]x\nno tag"))
+        assertNotNull(O.pickLrclib(res("lrclib_search.json"), name("Rick Astley", "Never Gonna Give You Up"), 213.0))
+        assertNull(O.pickLrclib(res("lrclib_search.json"), name("Rick Astley", "Never Gonna Give You Up"), 300.0))
+    }
+
+    @Test fun suggestions() {
+        val s = O.parseSuggestions(res("suggest.json"))
+        assertEquals("never gonna give you up", s.first())
+        assertTrue(O.parseSuggestions("garbage").isEmpty())
+    }
+}
+
+class YtMusicTest {
+    @Test fun parsesSongs() {
+        val json = File(javaClass.classLoader!!.getResource("ytmusic.json")!!.toURI()).readText()
+        val page = com.polemarxos.musicdownloader.engine.YtMusic.parse(json)
+        assertEquals("TOKEN123", page.continuation)
+        assertEquals(2, page.tracks.size)
+        val a = page.tracks[0]
+        assertEquals("https://music.youtube.com/watch?v=lYBUbBu4W08", a.url)
+        assertEquals(KnownSong("Rick Astley", "Never Gonna Give You Up", "Whenever You Need Somebody"), a.known)
+        assertEquals(214.0, a.durationSeconds!!, 0.1)
+        assertEquals("https://lh3.googleusercontent.com/a=w120-h120", a.thumbnail)
+        val b = page.tracks[1]
+        assertEquals("Rick Astley", b.known!!.artist)
+        assertEquals(3805.0, b.durationSeconds!!, 0.1)
+        assertEquals("https://i.ytimg.com/vi/yPYZpwSpKmA/hqdefault.jpg", b.thumbnail)
+    }
+}
+
+class FollowedTest {
+    @Test fun newSongsAndJson() {
+        val F = com.polemarxos.musicdownloader.engine.Followed
+        val a = Track("https://youtu.be/a", "A")
+        val b = Track("ytsearch1:x", "B", known = KnownSong("Art", "B"))
+        val p = com.polemarxos.musicdownloader.engine.Followed.Playlist("url", "List", setOf(F.key(a)), 1, 5L)
+        assertEquals(listOf(b), F.newSongs(p, listOf(a, b)))
+        // Spotify song found again by name, even though its search link could differ
+        assertEquals("s:art b", F.key(b))
+        val back = F.fromJson(F.toJson(listOf(p)))
+        assertEquals(p, back.single())
+    }
+}
+
+class TagsTest {
+    private val T = com.polemarxos.musicdownloader.engine.Tags
+
+    @Test fun parseProbe() {
+        val mp3 = """{"format":{"tags":{"title":"T","artist":"A","album":"Al","date":"1987-05-01","track":"3/12","genre":"Pop","lyrics-eng":"La la"}}}"""
+        assertEquals(com.polemarxos.musicdownloader.engine.SongTags("T", "A", "Al", "1987", "Pop", "3", "La la"), T.parseProbe(mp3))
+        val opus = """{"streams":[{"tags":{"TITLE":"T","ARTIST":"A","LYRICS":"x"}}],"format":{}}"""
+        val o = T.parseProbe(opus)
+        assertEquals("T", o.title); assertEquals("x", o.lyrics)
+    }
+
+    @Test fun writeArgs() {
+        val tags = com.polemarxos.musicdownloader.engine.SongTags(title = "T: x", artist = "A", lyrics = "L")
+        val mp3 = T.writeArgs("in.mp3", "out.mp3", tags, "c.jpg")
+        assertTrue(mp3.containsAll(listOf("-i", "c.jpg", "1:v", "title=T: x", "-id3v2_version")))
+        assertFalse(mp3.any { it.startsWith("lyrics=") }) // mp3 lyrics are written as a USLT frame instead
+        val opus = T.writeArgs("in.opus", "out.opus", tags, "c.jpg")
+        assertFalse(opus.contains("c.jpg"))
+        assertTrue(opus.contains("-metadata:s:a:0") && opus.contains("lyrics=L") && opus.contains("0:v?"))
+    }
+}

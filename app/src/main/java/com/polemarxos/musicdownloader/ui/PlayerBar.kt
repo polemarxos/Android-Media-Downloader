@@ -16,6 +16,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -51,6 +54,9 @@ fun PlayerBar(vm: MainViewModel) {
     val s by Player.state.collectAsState()
     val track = s.track ?: return
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var showLyrics by remember { mutableStateOf(false) }
+    val downloads by com.polemarxos.musicdownloader.engine.Downloads.items.collectAsState()
+    val localItem = if (s.local) downloads.firstOrNull { it.track.url == track.url || it.fileUri == track.url } else null
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -71,6 +77,8 @@ fun PlayerBar(vm: MainViewModel) {
                         color = if (s.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                IconButton(onClick = { showLyrics = true }) { Icon(Icons.Rounded.Lyrics, "Lyrics") }
+                if (s.hasPrevious) IconButton(onClick = { Player.previous() }) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
                 if (s.loading) {
                     CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
                 } else {
@@ -78,6 +86,7 @@ fun PlayerBar(vm: MainViewModel) {
                         Icon(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (s.playing) "Pause" else "Play")
                     }
                 }
+                if (s.hasNext) IconButton(onClick = { Player.next() }) { Icon(Icons.Rounded.SkipNext, "Next") }
                 if (!s.local) {
                     IconButton(onClick = { vm.download(track) }) {
                         Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
@@ -100,6 +109,7 @@ fun PlayerBar(vm: MainViewModel) {
             }
         }
     }
+    if (showLyrics) LyricsSheet(localItem?.fileUri, localItem?.fileName) { showLyrics = false }
 }
 
 /** "You already have this song" before downloading. */
@@ -129,7 +139,7 @@ fun DuplicatesFinder(vm: MainViewModel) {
         title = { Text(if (groups.isEmpty()) "No duplicates" else "${groups.size} songs saved more than once") },
         text = {
             if (groups.isEmpty()) {
-                Text("Every song in Music/Music Downloader is there only once (${songs.size} songs checked).")
+                Text("Every song in ${com.polemarxos.musicdownloader.engine.MusicStore.folderLabel(null)} is there only once (${songs.size} songs checked).")
             } else {
                 Column {
                     Text(

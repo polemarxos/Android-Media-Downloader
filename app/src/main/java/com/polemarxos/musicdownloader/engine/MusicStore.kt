@@ -11,9 +11,21 @@ import java.io.File
 
 /** Puts finished songs into the phone's Music/Music Downloader folder, where every music player finds them. */
 object MusicStore {
-    const val FOLDER = "Music Downloader"
+    /** "Music" or "Download" (set from Settings at start and when changed). */
+    @Volatile var base: String = "Music"
+    /** The folder inside [base], "Music Downloader" by default. */
+    @Volatile var folder: String = "Music Downloader"
 
-    fun folderLabel(sub: String?) = "Music/$FOLDER" + (sub?.let { "/" + Links.safeName(it) } ?: "")
+    val FOLDER: String get() = folder
+
+    private val baseDir: String
+        get() = if (base == "Download") Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_MUSIC
+
+    /** e.g. "Music/Music Downloader/My Playlist". */
+    fun folderLabel(sub: String?) = "$baseDir/$folder" + (sub?.let { "/" + Links.safeName(it) } ?: "")
+
+    /** The relative path pattern of everything this app saves (for MediaStore queries). */
+    val relativeRoot: String get() = "$baseDir/$folder/"
 
     data class Saved(val uri: Uri, val name: String)
 
@@ -32,15 +44,17 @@ object MusicStore {
         else -> "audio/*"
     }
 
+    @androidx.annotation.RequiresApi(29)
     private fun saveMediaStore(context: Context, file: File, sub: String?): Saved {
         val resolver = context.contentResolver
-        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val collection = if (base == "Download") MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        else MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime(file.extension))
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/" + FOLDER + (sub?.let { "/$it" } ?: "") + "/")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, baseDir + "/" + folder + (sub?.let { "/$it" } ?: "") + "/")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
-            put(MediaStore.Audio.Media.IS_MUSIC, 1)
+            if (base != "Download") put(MediaStore.Audio.Media.IS_MUSIC, 1)
         }
         val uri = resolver.insert(collection, values) ?: throw RuntimeException("Could not create the file in the Music folder")
         try {
@@ -61,9 +75,9 @@ object MusicStore {
 
     @Suppress("DEPRECATION")
     private fun saveLegacy(context: Context, file: File, sub: String?): Saved {
-        var dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), FOLDER)
+        var dir = File(Environment.getExternalStoragePublicDirectory(baseDir), folder)
         if (sub != null) dir = File(dir, sub)
-        if (!dir.exists() && !dir.mkdirs()) throw RuntimeException("No permission to write to the Music folder")
+        if (!dir.exists() && !dir.mkdirs()) throw RuntimeException("No permission to write to the $baseDir folder")
         var target = File(dir, file.name)
         var n = 1
         while (target.exists()) target = File(dir, "${file.nameWithoutExtension} ($n).${file.extension}").also { n++ }

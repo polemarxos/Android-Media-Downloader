@@ -19,7 +19,17 @@ import com.polemarxos.musicdownloader.engine.Links
 import com.polemarxos.musicdownloader.engine.Source
 import com.polemarxos.musicdownloader.engine.Track
 import com.polemarxos.musicdownloader.update.Updater
+import com.polemarxos.musicdownloader.engine.Followed
+import com.polemarxos.musicdownloader.engine.KnownSong
+import com.polemarxos.musicdownloader.engine.MusicStore
+import com.polemarxos.musicdownloader.engine.Online
+import com.polemarxos.musicdownloader.engine.SongName
+import com.polemarxos.musicdownloader.engine.SongTags
+import com.polemarxos.musicdownloader.engine.Tags
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
@@ -41,6 +51,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var results by mutableStateOf<List<Track>>(emptyList())
         private set
+    var canLoadMore by mutableStateOf(false)
+        private set
+    var loadingMore by mutableStateOf(false)
+        private set
+    private var continuation: String? = null
+
+    var history by mutableStateOf(settings.searchHistory)
+        private set
+    var suggestions by mutableStateOf<List<String>>(emptyList())
+        private set
+    private var suggestJob: Job? = null
     var searching by mutableStateOf(false)
         private set
     var searchedFor by mutableStateOf<String?>(null)
@@ -64,6 +85,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var trimSilence by mutableStateOf(settings.trimSilence)
+        private set
+    var albumInfo by mutableStateOf(settings.albumInfo)
+        private set
+    var lyricsSetting by mutableStateOf(settings.lyrics)
+        private set
+    var wifiOnly by mutableStateOf(settings.wifiOnly)
+        private set
+    var baseFolder by mutableStateOf(settings.baseFolder)
+        private set
+    var folderName by mutableStateOf(settings.folderName)
+        private set
+    var autoSync by mutableStateOf(settings.autoSync)
+        private set
+
+    /** The tag editor for a downloaded song. */
+    data class TagEdit(
+        val item: DownloadItem,
+        val file: File?,
+        val tags: SongTags,
+        val newCover: String? = null,
+        val busy: String? = "Reading tags…",
+    )
+    var tagEdit by mutableStateOf<TagEdit?>(null)
         private set
 
     /** "You already have this song" question before downloading. */
@@ -114,14 +158,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (Links.isLink(url)) openLink()
     }
 
+    /** Called while typing: suggestions from YouTube (recent searches are filtered in the UI). */
+    fun onQueryChange(text: String) {
+        query = text
+        suggestJob?.cancel()
+        if (text.isBlank() || Links.isLink(text)) { suggestions = emptyList(); return }
+        suggestJob = viewModelScope.launch {
+            delay(250)
+            suggestions = withContext(Dispatchers.IO) { runCatching { Online.suggestions(text.trim()) }.getOrDefault(emptyList()) }
+        }
+    }
+
+    fun searchFor(text: String) {
+        query = text
+        suggestions = emptyList()
+        search()
+    }
+
+    fun removeFromHistory(text: String) {
+        history = history - text
+        settings.searchHistory = history
+    }
+
+    fun clearHistory() {
+        history = emptyList()
+        settings.searchHistory = history
+    }
+
     fun search() {
         val q = query.trim()
         if (q.isEmpty()) return
+        suggestJob?.cancel()
+        suggestions = emptyList()
+        history = (listOf(q) + history.filterNot { it.equals(q, ignoreCase = true) }).take(20)
+        settings.searchHistory = history
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             searching = true
             try {
-                results = Engine.search(q, source)
+                val page = Engine.search(q, source)
+                results = page.tracks
+                canLoadMore = page.more
+                continuation = page.continuation
                 searchedFor = q
             } catch (e: CancellationException) {
                 throw e
@@ -129,6 +207,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 message = "Search failed: ${e.message}"
             } finally {
                 searching = false
+            }
+        }
+    }
+
+    fun loadMore() {
+        val q = searchedFor ?: return
+        if (loadingMore || !canLoadMore) return
+        viewModelScope.launch {
+            loadingMore = true
+            try {
+                val page = Engine.search(q, source, start = results.size, continuation = continuation)
+                val known = results.map { it.url }.toSet()
+                val add = page.tracks.filter { it.url !in known }
+                results = results + add
+                canLoadMore = page.more && add.isNotEmpty()
+                continuation = page.continuation
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                message = "Could not load more: ${e.message}"
+            } finally {
+                loadingMore = false
             }
         }
     }
@@ -159,12 +259,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun downloadCollection(tracks: List<Track>) {
+    fun downloadCollection(tracks: List<Track>, follow: Boolean = false) {
         val c = collection ?: return
         collection = null
-        if (tracks.isEmpty()) return
+        if (follow && c.url.isNotBlank()) Followed.follow(c.url, c.title, c.tracks)
+        if (tracks.isEmpty()) { if (follow) message = "Following “${c.title}”"; return }
         Downloads.add(getApplication(), tracks, folder = c.title)
-        message = if (tracks.size == 1) "Downloading 1 song" else "Downloading ${tracks.size} songs"
+        message = (if (tracks.size == 1) "Downloading 1 song" else "Downloading ${tracks.size} songs") + if (follow) " · following" else ""
         query = ""
     }
 
@@ -200,9 +301,116 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tapping a song plays it (tap again to pause). */
     fun play(track: Track) = Player.play(getApplication(), track)
 
+    /** Plays a downloaded song, then the next ones in the Downloads list. */
     fun playDownload(d: DownloadItem) {
+        val list = Downloads.items.value.asReversed().filter { it.status == DownloadStatus.Done && it.fileUri != null }
+        val start = list.indexOfFirst { it.id == d.id }.coerceAtLeast(0)
+        Player.playFiles(getApplication(), list.map { Uri.parse(it.fileUri) to it.track }, start)
+    }
+
+    // ---- followed playlists ----
+
+    private fun newSongsMessage(n: Int) = if (n == 0) "No new songs" else if (n == 1) "1 new song" else "$n new songs"
+
+    fun syncPlaylist(url: String) {
+        viewModelScope.launch { message = newSongsMessage(Followed.sync(getApplication(), url)) }
+    }
+
+    fun syncAll() {
+        viewModelScope.launch { message = newSongsMessage(Followed.syncAll(getApplication())) }
+    }
+
+    fun unfollow(url: String) = Followed.unfollow(url)
+
+    // ---- tag editor ----
+
+    fun openTagEditor(d: DownloadItem) {
         val uri = d.fileUri ?: return
-        Player.playFile(getApplication(), Uri.parse(uri), d.track)
+        tagEdit = TagEdit(d, null, SongTags())
+        viewModelScope.launch {
+            try {
+                val (file, tags) = withContext(Dispatchers.IO) {
+                    val f = Tags.copyToCache(getApplication(), Uri.parse(uri), d.fileName ?: "song.mp3")
+                    f to Tags.read(getApplication(), f)
+                }
+                if (tagEdit?.item?.id == d.id) tagEdit = TagEdit(d, file, tags, busy = null)
+            } catch (e: Throwable) {
+                tagEdit = null
+                message = "Can't open this file: ${e.message}"
+            }
+        }
+    }
+
+    /** Fills the editor with album info, cover and lyrics found online. */
+    fun findTagsOnline(current: SongTags) {
+        val e = tagEdit ?: return
+        tagEdit = e.copy(tags = current, busy = "Searching online…")
+        viewModelScope.launch {
+            val guess = Online.guess(e.item.track)
+            val name = SongName(current.artist?.ifBlank { null } ?: guess.artist, current.title?.ifBlank { null } ?: guess.title)
+            val dur = e.item.track.durationSeconds
+            val (info, words) = withContext(Dispatchers.IO) {
+                val i = runCatching { Online.albumInfo(name, dur) }.getOrNull()
+                val l = runCatching { Online.lyrics(if (i != null) SongName(i.artist, i.title) else name, dur) }.getOrNull()
+                i to l
+            }
+            val t = current.copy(
+                title = info?.title ?: current.title, artist = info?.artist ?: current.artist,
+                album = info?.album ?: current.album, year = info?.year ?: current.year,
+                genre = info?.genre ?: current.genre, track = info?.trackNumber?.toString() ?: current.track,
+                lyrics = words?.text ?: current.lyrics,
+            )
+            tagEdit = tagEdit?.copy(tags = t, newCover = info?.coverUrl ?: tagEdit?.newCover, busy = null)
+            message = when {
+                info == null && words == null -> "Nothing found online"
+                info == null -> "Found lyrics, but no album info"
+                words == null -> "Found album info, but no lyrics"
+                else -> "Found album info and lyrics – tap Save"
+            }
+        }
+    }
+
+    fun saveTags(tags: SongTags) {
+        val e = tagEdit ?: return
+        val file = e.file ?: return
+        val uri = e.item.fileUri ?: return
+        tagEdit = e.copy(tags = tags, busy = "Saving…")
+        Player.closeIfLocal()
+        viewModelScope.launch {
+            val clean = tags.copy(
+                title = tags.title?.trim(), artist = tags.artist?.trim(), album = tags.album?.trim(),
+                year = tags.year?.trim(), genre = tags.genre?.trim(), track = tags.track?.trim(),
+                lyrics = tags.lyrics?.trim()?.ifEmpty { null },
+            )
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    var cover: File? = null
+                    if (e.newCover != null) {
+                        val c = File(file.parentFile, "cover.jpg")
+                        if (Online.download(e.newCover, c)) cover = c
+                    }
+                    if (!Tags.write(getApplication(), file, clean, cover)) error("ffmpeg could not write the tags")
+                    Tags.writeBack(getApplication(), Uri.parse(uri), file)
+                    true
+                }.getOrElse { err -> message = "Could not save: ${err.message}"; false }
+            }
+            if (ok) {
+                val a = clean.artist.orEmpty()
+                val t = clean.title.orEmpty()
+                if (a.isNotEmpty() && t.isNotEmpty()) {
+                    Downloads.update(e.item.id) { it.copy(track = it.track.copy(known = KnownSong(a, t, clean.album))) }
+                }
+                Library.refresh(getApplication())
+                message = "Tags saved"
+                tagEdit = null
+            } else {
+                tagEdit = tagEdit?.copy(busy = null)
+            }
+        }
+    }
+
+    fun closeTagEditor() {
+        tagEdit = null
     }
 
     /** Removes entries from the download list and, if wanted, their files from the phone. */
@@ -245,6 +453,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun changeFormat(f: String) {
         format = f; settings.format = f
+    }
+
+    fun changeAlbumInfo(v: Boolean) { albumInfo = v; settings.albumInfo = v }
+    fun changeLyrics(v: Boolean) { lyricsSetting = v; settings.lyrics = v }
+    fun changeWifiOnly(v: Boolean) { wifiOnly = v; settings.wifiOnly = v }
+    fun changeAutoSync(v: Boolean) { autoSync = v; settings.autoSync = v }
+
+    fun changeFolder(base: String, name: String) {
+        val clean = Links.safeName(name.ifBlank { "Music Downloader" })
+        baseFolder = base; folderName = clean
+        settings.baseFolder = base; settings.folderName = clean
+        MusicStore.base = base
+        MusicStore.folder = clean
+        refreshLibrary()
     }
 
     fun changeTrimSilence(v: Boolean) {

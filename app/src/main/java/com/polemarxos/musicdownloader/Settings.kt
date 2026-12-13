@@ -20,6 +20,43 @@ class Settings(context: Context) {
         get() = p.getBoolean("trimSilence", true)
         set(v) = p.edit().putBoolean("trimSilence", v).apply()
 
+    /** Look up album, year, genre and the album cover online after downloading. */
+    var albumInfo: Boolean
+        get() = p.getBoolean("albumInfo", true)
+        set(v) = p.edit().putBoolean("albumInfo", v).apply()
+
+    /** Find lyrics online and save them in the song file. */
+    var lyrics: Boolean
+        get() = p.getBoolean("lyrics", true)
+        set(v) = p.edit().putBoolean("lyrics", v).apply()
+
+    /** Download only on Wi-Fi (or another unmetered network). */
+    var wifiOnly: Boolean
+        get() = p.getBoolean("wifiOnly", false)
+        set(v) = p.edit().putBoolean("wifiOnly", v).apply()
+
+    /** Where songs are saved: "Music" or "Download", and the folder inside it. */
+    var baseFolder: String
+        get() = p.getString("baseFolder", "Music") ?: "Music"
+        set(v) = p.edit().putString("baseFolder", v).apply()
+
+    var folderName: String
+        get() = p.getString("folderName", "Music Downloader") ?: "Music Downloader"
+        set(v) = p.edit().putString("folderName", v).apply()
+
+    /** Sync followed playlists when the app starts. */
+    var autoSync: Boolean
+        get() = p.getBoolean("autoSync", false)
+        set(v) = p.edit().putBoolean("autoSync", v).apply()
+
+    /** Recent searches, newest first. */
+    var searchHistory: List<String>
+        get() = runCatching {
+            val a = org.json.JSONArray(p.getString("searchHistory", "[]"))
+            (0 until a.length()).map { a.getString(it) }
+        }.getOrDefault(emptyList())
+        set(v) = p.edit().putString("searchHistory", org.json.JSONArray(v.take(20)).toString()).apply()
+
     /** Check GitHub for a new version of the app when it starts. */
     var checkAppUpdates: Boolean
         get() = p.getBoolean("checkAppUpdates", true)

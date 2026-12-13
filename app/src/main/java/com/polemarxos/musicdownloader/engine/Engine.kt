@@ -73,25 +73,45 @@ object Engine {
         }
     }
 
-    /** Searches YouTube or SoundCloud. */
-    suspend fun search(query: String, source: Source, count: Int = 25): List<Track> = withContext(Dispatchers.IO) {
-        val req = YoutubeDLRequest("${source.searchPrefix}$count:${query.trim()}")
-        req.addOption("--flat-playlist")
-        req.addOption("-J")
-        req.addOption("--no-warnings")
-        Parsers.parseYtDlpJson(run(req, "search-${System.nanoTime()}")).tracks
-    }
+    data class SearchPage(val tracks: List<Track>, val more: Boolean, val continuation: String? = null)
+
+    /**
+     * One page of search results. [start] = how many results are already shown ("Load more").
+     * YouTube Music uses its own API (with [continuation]) and falls back to yt-dlp.
+     */
+    suspend fun search(query: String, source: Source, start: Int = 0, continuation: String? = null, count: Int = 25): SearchPage =
+        withContext(Dispatchers.IO) {
+            val q = query.trim()
+            if (source == Source.YouTubeMusic) {
+                val page = runCatching { YtMusic.search(q, continuation) }.getOrNull()
+                if (page != null && page.tracks.isNotEmpty()) return@withContext SearchPage(page.tracks, page.continuation != null, page.continuation)
+                if (continuation != null) return@withContext SearchPage(emptyList(), false)
+            }
+            val target = if (source == Source.YouTubeMusic) "https://music.youtube.com/search?q=" + java.net.URLEncoder.encode(q, "UTF-8") + "#songs"
+            else "${source.searchPrefix}${start + count}:$q"
+            val req = YoutubeDLRequest(target)
+            req.addOption("--flat-playlist")
+            req.addOption("-J")
+            req.addOption("--no-warnings")
+            req.addOption("--playlist-start", start + 1)
+            req.addOption("--playlist-end", start + count)
+            val tracks = Parsers.parseYtDlpJson(run(req, "search-${System.nanoTime()}")).tracks.map {
+                // YouTube Music via yt-dlp has no pictures: use the video's.
+                if (it.thumbnail == null && it.url.contains("watch?v=")) it.copy(thumbnail = "https://i.ytimg.com/vi/${it.url.substringAfter("v=").take(11)}/hqdefault.jpg") else it
+            }
+            SearchPage(tracks, tracks.size >= count)
+        }
 
     /** Reads what a pasted link contains: one song, or the songs of a playlist / album. */
     suspend fun readLink(url: String): LinkContent = withContext(Dispatchers.IO) {
         val spotify = Links.spotify(url)
-        if (spotify != null) return@withContext readSpotify(spotify.first, spotify.second)
+        if (spotify != null) return@withContext readSpotify(spotify.first, spotify.second).copy(url = url)
         val req = YoutubeDLRequest(url)
         req.addOption("--flat-playlist")
         req.addOption("--no-playlist") // a watch?v=…&list=… link means the one song
         req.addOption("-J")
         req.addOption("--no-warnings")
-        Parsers.parseYtDlpJson(run(req, "link-${System.nanoTime()}"), url)
+        Parsers.parseYtDlpJson(run(req, "link-${System.nanoTime()}"), url).copy(url = url)
     }
 
     private fun readSpotify(type: String, id: String): LinkContent {

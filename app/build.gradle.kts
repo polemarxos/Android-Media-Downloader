@@ -6,7 +6,7 @@ plugins {
 
 // The app version. Bump it (and add a section to CHANGES.md) for every release:
 // a push to main with a version that has no GitHub release yet publishes one.
-val appVersion = "1.1.1"
+val appVersion = "1.2.0"
 
 // 1.2.3 -> 10203 (each part 0..99)
 val appVersionCode = appVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
@@ -94,6 +94,7 @@ dependencies {
 
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
+    implementation("androidx.media3:media3-session:1.8.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")

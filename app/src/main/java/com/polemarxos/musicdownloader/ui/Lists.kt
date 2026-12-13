@@ -25,6 +25,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
@@ -141,6 +143,14 @@ fun ResultList(vm: MainViewModel, results: List<Track>) {
                 }
             }
         }
+        if (vm.canLoadMore) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                    if (vm.loadingMore) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+                    else TextButton(onClick = { vm.loadMore() }) { Text("Load more") }
+                }
+            }
+        }
     }
 }
 
@@ -162,7 +172,7 @@ fun DownloadsTab(vm: MainViewModel) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { vm.showDuplicates = true }) { Text("Find duplicates") }
             }
-            CenterMessage("No downloads yet", "Songs you download are saved to Music/Music Downloader.", icon = true)
+            CenterMessage("No downloads yet", "Songs you download are saved to ${com.polemarxos.musicdownloader.engine.MusicStore.folderLabel(null)}.", icon = true)
         }
         return
     }
@@ -230,6 +240,17 @@ fun DownloadsTab(vm: MainViewModel) {
                     onRetry = { Downloads.retry(context, d.id) },
                     onCancel = { Downloads.cancel(d.id) },
                     onPlay = { vm.playDownload(d) },
+                    onEdit = { vm.openTagEditor(d) },
+                    onShare = {
+                        d.fileUri?.let { uri ->
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                                .setType("audio/*")
+                                .putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse(uri))
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share song")) }
+                        }
+                    },
+                    onDelete = { selected = setOf(d.id); confirmDelete = true },
                 )
             }
         }
@@ -278,6 +299,9 @@ private fun DownloadRow(
     onRetry: () -> Unit,
     onCancel: () -> Unit,
     onPlay: () -> Unit,
+    onEdit: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val player by Player.state.collectAsState()
     val current = player.local && player.track?.url == d.track.url
@@ -323,11 +347,22 @@ private fun DownloadRow(
         } else when (d.status) {
             DownloadStatus.Queued, DownloadStatus.Running ->
                 IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, "Cancel") }
-            DownloadStatus.Done -> IconButton(onClick = { if (current) Player.toggle() else onPlay() }) {
-                Icon(
-                    if (current && player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    "Play", tint = MaterialTheme.colorScheme.primary,
-                )
+            DownloadStatus.Done -> Box {
+                var menu by remember { mutableStateOf(false) }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (current && player.playing) "Pause" else "Play") },
+                        leadingIcon = { Icon(if (current && player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) },
+                        onClick = { menu = false; if (current) Player.toggle() else onPlay() },
+                    )
+                    DropdownMenuItem(text = { Text("Edit tags & lyrics") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                        onClick = { menu = false; onEdit() })
+                    DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) },
+                        onClick = { menu = false; onShare() })
+                    DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
+                        onClick = { menu = false; onDelete() })
+                }
             }
             DownloadStatus.Failed, DownloadStatus.Cancelled -> Row(verticalAlignment = Alignment.CenterVertically) {
                 if (d.status == DownloadStatus.Failed) Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)

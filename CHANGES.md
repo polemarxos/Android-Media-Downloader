@@ -1,5 +1,14 @@
 # Changes
 
+## 1.2.0
+- Music keeps playing in the background, with controls on the lock screen and in the notification. Downloaded songs play one after another (next / previous).
+- Lyrics: the player shows them (synced lyrics follow the song), and they are saved in every downloaded song.
+- Album info: after downloading, the real artist, title, album, year, genre and the album cover are looked up online; files get clean "Artist - Title" names.
+- Edit tags: in Downloads, tap ⋮ → Edit tags & lyrics (with "Find album info & lyrics online"). Also Share and Delete there.
+- Follow playlists: when downloading a playlist, tick "Follow this playlist". The new Playlists tab syncs them and downloads only songs added since.
+- Search: recent searches and suggestions while typing, YouTube Music as a third source, and "Load more" at the end of the results.
+- Settings: download only on Wi-Fi, choose the save folder (Music or Download, any folder name), sync playlists on start, turn album info / lyrics on or off.
+
 ## 1.1.1
 - Your earlier downloads are back in the Downloads list: the songs already in Music/Music Downloader are added to it once (the list was empty after updating from 1.0.0, which didn't save it).
 

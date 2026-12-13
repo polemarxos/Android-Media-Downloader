@@ -48,6 +48,7 @@ class DownloadService : Service() {
     private var queueJob: Job? = null
     private var notifyJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile private var waitingForWifi = false
     private val doneCountA = java.util.concurrent.atomic.AtomicInteger()
     private val failCountA = java.util.concurrent.atomic.AtomicInteger()
     private val doneCount get() = doneCountA.get()
@@ -89,6 +90,11 @@ class DownloadService : Service() {
     private suspend fun worker() {
         val settings = Settings(applicationContext)
         while (true) {
+            while (settings.wifiOnly && !Network.onWifi(applicationContext) && Downloads.hasQueued()) {
+                waitingForWifi = true
+                kotlinx.coroutines.delay(5000)
+            }
+            waitingForWifi = false
             val item = Downloads.claimNext() ?: return
             val work = File(cacheDir, "downloads/${item.id}")
             try {
@@ -102,8 +108,13 @@ class DownloadService : Service() {
                     Downloads.update(item.id) { it.copy(detail = "Trimming silence…") }
                     files.forEach { SilenceTrimmer.trim(applicationContext, it) }
                 }
+                var ready = files
+                if (settings.albumInfo || settings.lyrics) {
+                    Downloads.update(item.id) { it.copy(detail = "Finding album info & lyrics…") }
+                    ready = files.map { Enricher.enrich(applicationContext, it, item.track, settings.albumInfo, settings.lyrics) }
+                }
                 Downloads.update(item.id) { it.copy(detail = "Saving…") }
-                val saved = files.map { MusicStore.save(applicationContext, it, item.folder) }
+                val saved = ready.map { MusicStore.save(applicationContext, it, item.folder) }
                 Downloads.update(item.id) {
                     it.copy(
                         status = DownloadStatus.Done, progress = 1f, detail = MusicStore.folderLabel(item.folder),
@@ -144,7 +155,7 @@ class DownloadService : Service() {
         if (doneCount + failCount > 0 && hasNotificationPermission()) {
             val text = buildString {
                 append(if (doneCount == 1) "1 song saved" else "$doneCount songs saved")
-                append(" to Music/${MusicStore.FOLDER}")
+                append(" to ${MusicStore.folderLabel(null)}")
                 if (failCount > 0) append(" · $failCount failed")
             }
             val n = NotificationCompat.Builder(this, CHANNEL)
@@ -175,7 +186,7 @@ class DownloadService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_download)
             .setContentTitle(if (left <= 1) "Downloading" else "Downloading · $left songs left")
-            .setContentText(current?.track?.title ?: "Preparing…")
+            .setContentText(if (waitingForWifi && current == null) "Waiting for Wi-Fi…" else current?.track?.title ?: "Preparing…")
             .setProgress(100, ((current?.progress ?: 0f) * 100).toInt(), current == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

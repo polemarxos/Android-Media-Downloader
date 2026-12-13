@@ -3,7 +3,6 @@ package com.polemarxos.musicdownloader.engine
 import android.content.Context
 import android.util.Log
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * Cuts silence at the start and end of a song. ffmpeg's silencedetect finds it, then the audio is cut
@@ -56,39 +55,13 @@ object SilenceTrimmer {
         return Cut(start, end)
     }
 
-    private fun ffmpeg(context: Context, args: List<String>, timeoutSec: Long): Pair<Int, String> {
-        val base = File(context.noBackupFilesDir, "youtubedl-android/packages")
-        val bin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
-        val pb = ProcessBuilder(listOf(bin.absolutePath) + args).redirectErrorStream(true)
-        pb.environment()["LD_LIBRARY_PATH"] = "${base}/python/usr/lib:${base}/ffmpeg/usr/lib"
-        pb.environment()["TMPDIR"] = context.cacheDir.absolutePath
-        val p = pb.start()
-        val out = StringBuilder()
-        val reader = Thread { p.inputStream.bufferedReader().forEachLine { out.appendLine(it) } }.apply { start() }
-        // Process.waitFor(timeout) needs Android 8, so wait in steps.
-        val deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(timeoutSec)
-        var code: Int? = null
-        while (code == null) {
-            code = try { p.exitValue() } catch (_: IllegalThreadStateException) { null }
-            if (code == null) {
-                if (System.currentTimeMillis() > deadline) {
-                    p.destroy()
-                    throw RuntimeException("ffmpeg took too long")
-                }
-                Thread.sleep(100)
-            }
-        }
-        reader.join(2000)
-        return code to out.toString()
-    }
-
     /** Trims [file] in place. Returns true when something was cut; on any problem the file stays as it was. */
     fun trim(context: Context, file: File): Boolean {
         return try {
-            val (_, detect) = ffmpeg(context, detectArgs(file.absolutePath), 120)
+            val detect = Ffmpeg.ffmpeg(context, detectArgs(file.absolutePath), 120).output
             val cut = plan(detect) ?: return false
             val tmp = File(file.parentFile, "trim-" + file.name)
-            val (code, out) = ffmpeg(context, cutArgs(file.absolutePath, tmp.absolutePath, cut), 120)
+            val (code, out) = Ffmpeg.ffmpeg(context, cutArgs(file.absolutePath, tmp.absolutePath, cut), 120)
             if (code != 0 || !tmp.exists() || tmp.length() < 1024) {
                 Log.w("SilenceTrimmer", "cut failed: $out")
                 tmp.delete()

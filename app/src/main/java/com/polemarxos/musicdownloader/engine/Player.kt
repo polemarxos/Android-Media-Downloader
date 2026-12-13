@@ -1,19 +1,23 @@
 package com.polemarxos.musicdownloader.engine
 
+import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player as MediaPlayer
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,30 +27,46 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.media3.common.Player as MediaPlayer
 
-/** The little in-app player: listen to a search result (streamed) or a downloaded song. Main thread only. */
+/**
+ * The app's player: streams a search result, or plays downloaded songs one after another.
+ * Plays on in the background through [PlaybackService]. Main thread only.
+ */
 object Player {
     data class State(
         val track: Track? = null,
-        /** True for a downloaded file (no download button in the player). */
+        /** A downloaded file (no download button in the player). */
         val local: Boolean = false,
         val loading: Boolean = false,
         val playing: Boolean = false,
         val positionMs: Long = 0,
         val durationMs: Long = 0,
         val error: String? = null,
+        val hasNext: Boolean = false,
+        val hasPrevious: Boolean = false,
     )
+
+    data class LyricsState(val forUrl: String, val loading: Boolean, val lyrics: Lyrics?)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
 
+    private val _lyrics = MutableStateFlow<LyricsState?>(null)
+    val lyrics: StateFlow<LyricsState?> = _lyrics
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var exo: ExoPlayer? = null
+    private var queue: List<Track> = emptyList()
+    private var queueLocal = false
     private var loadJob: Job? = null
     private var tickJob: Job? = null
+    private var controller: ListenableFuture<MediaController>? = null
+    private val lyricsCache = mutableMapOf<String, Lyrics?>()
 
     @OptIn(UnstableApi::class)
-    private fun player(context: Context): ExoPlayer = exo ?: ExoPlayer.Builder(context.applicationContext).build().also { p ->
+    fun player(context: Context): ExoPlayer = exo ?: ExoPlayer.Builder(context.applicationContext).build().also { p ->
         p.setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
             /* handleAudioFocus = */ true,
@@ -61,8 +81,18 @@ object Player {
                 when (playbackState) {
                     MediaPlayer.STATE_READY -> _state.value = _state.value.copy(loading = false, durationMs = p.duration.coerceAtLeast(0))
                     MediaPlayer.STATE_BUFFERING -> _state.value = _state.value.copy(loading = true)
-                    MediaPlayer.STATE_ENDED -> { p.seekTo(0); p.pause() }
+                    MediaPlayer.STATE_ENDED -> { p.seekTo(0, 0); p.pause() }
                     else -> Unit
+                }
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val i = p.currentMediaItemIndex
+                queue.getOrNull(i)?.let { t ->
+                    _state.value = _state.value.copy(
+                        track = t, positionMs = 0, durationMs = 0, error = null,
+                        hasNext = i < queue.lastIndex, hasPrevious = i > 0,
+                    )
                 }
             }
 
@@ -73,18 +103,38 @@ object Player {
         exo = p
     }
 
-    /** Streams a search result. */
+    /** Connecting a controller starts [PlaybackService] (background playback + notification). */
+    private fun connectSession(context: Context) {
+        if (controller != null) return
+        val token = SessionToken(context.applicationContext, ComponentName(context.applicationContext, PlaybackService::class.java))
+        controller = MediaController.Builder(context.applicationContext, token).buildAsync()
+    }
+
+    private fun metadata(t: Track): MediaMetadata = MediaMetadata.Builder()
+        .setTitle(t.known?.title ?: t.title)
+        .setArtist(t.known?.artist ?: t.uploader.ifBlank { null })
+        .setAlbumTitle(t.known?.album)
+        .apply { t.thumbnail?.let { setArtworkUri(Uri.parse(it)) } }
+        .build()
+
+    /** Streams a search result (tap again to pause / resume). */
     fun play(context: Context, track: Track) {
-        if (_state.value.track?.url == track.url && !_state.value.local && _state.value.error == null) {
+        val s = _state.value
+        if (s.track?.url == track.url && !s.local && s.error == null) {
             toggle(); return
         }
         loadJob?.cancel()
         exo?.stop()
+        queue = listOf(track)
+        queueLocal = false
         _state.value = State(track = track, loading = true)
         loadJob = scope.launch {
             try {
-                val s = Engine.stream(track.url)
-                start(context, Uri.parse(s.url), s.headers, if (s.isHls) MimeTypes.APPLICATION_M3U8 else null)
+                val st = Engine.stream(track.url)
+                val http = httpFactory(st.headers)
+                val item = MediaItem.Builder().setUri(st.url).setMediaMetadata(metadata(track))
+                    .apply { if (st.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
+                start(context, listOf(item), 0, http)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -93,25 +143,32 @@ object Player {
         }
     }
 
-    /** Plays a downloaded song. */
-    fun playFile(context: Context, uri: Uri, track: Track) {
+    /** Plays downloaded songs in order, starting at [start]; next / previous go through the list. */
+    fun playFiles(context: Context, songs: List<Pair<Uri, Track>>, start: Int) {
+        if (songs.isEmpty()) return
         loadJob?.cancel()
-        _state.value = State(track = track, local = true, loading = true)
-        start(context, uri, emptyMap(), null)
+        queue = songs.map { it.second }
+        queueLocal = true
+        val i = start.coerceIn(0, songs.lastIndex)
+        _state.value = State(track = queue[i], local = true, loading = true, hasNext = i < queue.lastIndex, hasPrevious = i > 0)
+        val items = songs.map { (uri, t) -> MediaItem.Builder().setUri(uri).setMediaMetadata(metadata(t)).build() }
+        start(context, items, i, httpFactory(emptyMap()))
     }
 
     @OptIn(UnstableApi::class)
-    private fun start(context: Context, uri: Uri, headers: Map<String, String>, mime: String?) {
-        val http = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setDefaultRequestProperties(headers)
-            .apply { headers["User-Agent"]?.let { setUserAgent(it) } }
+    private fun httpFactory(headers: Map<String, String>) = DefaultHttpDataSource.Factory()
+        .setAllowCrossProtocolRedirects(true)
+        .setDefaultRequestProperties(headers)
+        .apply { headers["User-Agent"]?.let { setUserAgent(it) } }
+
+    @OptIn(UnstableApi::class)
+    private fun start(context: Context, items: List<MediaItem>, index: Int, http: DefaultHttpDataSource.Factory) {
         val factory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))
-        val item = MediaItem.Builder().setUri(uri).apply { if (mime != null) setMimeType(mime) }.build()
         val p = player(context)
-        p.setMediaSource(factory.createMediaSource(item))
+        p.setMediaSources(items.map { factory.createMediaSource(it) }, index, 0)
         p.prepare()
         p.play()
+        connectSession(context)
         startTicking()
     }
 
@@ -124,7 +181,7 @@ object Player {
                         _state.value = _state.value.copy(positionMs = p.currentPosition, durationMs = p.duration.coerceAtLeast(0))
                     }
                 }
-                delay(500)
+                delay(250)
             }
         }
     }
@@ -134,8 +191,11 @@ object Player {
         if (p.isPlaying) p.pause() else p.play()
     }
 
-    fun pause() {
-        exo?.pause()
+    fun next() { exo?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() } }
+
+    fun previous() {
+        val p = exo ?: return
+        if (p.currentPosition > 3000 || !p.hasPreviousMediaItem()) p.seekTo(0) else p.seekToPreviousMediaItem()
     }
 
     fun seekTo(ms: Long) {
@@ -147,11 +207,39 @@ object Player {
         loadJob?.cancel()
         tickJob?.cancel()
         exo?.stop()
+        exo?.clearMediaItems()
+        queue = emptyList()
         _state.value = State()
+        controller?.let { f -> runCatching { if (f.isDone) f.get().release() else f.cancel(true) } }
+        controller = null
     }
 
-    /** Stops a downloaded song before files are deleted. */
+    /** Stops a downloaded song before files are deleted or changed. */
     fun closeIfLocal() {
         if (_state.value.local) close()
+    }
+
+    /** Finds lyrics for the song that is playing (online first; for downloads also the ones saved in the file). */
+    fun loadLyrics(context: Context, fileUri: String?, fileName: String?) {
+        val t = _state.value.track ?: return
+        if (_lyrics.value?.forUrl == t.url && _lyrics.value?.loading == false) return
+        if (lyricsCache.containsKey(t.url)) {
+            _lyrics.value = LyricsState(t.url, false, lyricsCache[t.url]); return
+        }
+        _lyrics.value = LyricsState(t.url, true, null)
+        scope.launch {
+            val found = withContext(Dispatchers.IO) {
+                val name = Online.guess(t)
+                val online = runCatching { Online.lyrics(name, t.durationSeconds ?: (_state.value.durationMs / 1000.0).takeIf { it > 0 }) }.getOrNull()
+                online ?: fileUri?.let { uri ->
+                    runCatching {
+                        val f = Tags.copyToCache(context, Uri.parse(uri), fileName ?: "song.mp3", "lyrics")
+                        Tags.read(context, f).lyrics?.let { Lyrics(it, null) }.also { f.delete() }
+                    }.getOrNull()
+                }
+            }
+            lyricsCache[t.url] = found
+            if (_state.value.track?.url == t.url) _lyrics.value = LyricsState(t.url, false, found)
+        }
     }
 }

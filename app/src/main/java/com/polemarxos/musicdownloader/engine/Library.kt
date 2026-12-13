@@ -6,7 +6,6 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,8 +57,7 @@ object Library {
         else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         @Suppress("DEPRECATION")
         val pathCol = if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
-        val pattern = if (Build.VERSION.SDK_INT >= 29) "${Environment.DIRECTORY_MUSIC}/${MusicStore.FOLDER}/%"
-        else "%/${Environment.DIRECTORY_MUSIC}/${MusicStore.FOLDER}/%"
+        val pattern = if (Build.VERSION.SDK_INT >= 29) MusicStore.relativeRoot + "%" else "%/" + MusicStore.relativeRoot + "%"
         val cols = arrayOf(
             MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST, MediaStore.MediaColumns.SIZE, MediaStore.Audio.Media.DURATION, pathCol,

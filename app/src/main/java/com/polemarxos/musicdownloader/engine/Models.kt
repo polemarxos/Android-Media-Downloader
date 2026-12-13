@@ -2,6 +2,7 @@ package com.polemarxos.musicdownloader.engine
 
 enum class Source(val label: String, val searchPrefix: String) {
     YouTube("YouTube", "ytsearch"),
+    YouTubeMusic("YT Music", ""),
     SoundCloud("SoundCloud", "scsearch"),
 }
 
@@ -24,6 +25,8 @@ data class LinkContent(
     val tracks: List<Track>,
     /** True for playlists and albums: the songs go into a sub folder named after [title]. */
     val isCollection: Boolean,
+    /** The link it was read from (for following a playlist). */
+    val url: String = "",
 )
 
 enum class DownloadStatus { Queued, Running, Done, Failed, Cancelled }
