@@ -480,3 +480,21 @@ class SubtitlesTest {
         assertTrue(c.containsAll(listOf("0:s?", "mov_text")))
     }
 }
+
+class WatchTest {
+    @Test fun videoStream() {
+        val two = """{"title":"T","duration":200,"chapters":[{"start_time":0,"end_time":100,"title":"A"},{"start_time":100,"end_time":200,"title":"B"}],
+            "requested_formats":[{"url":"https://v/video","vcodec":"avc1","acodec":"none","protocol":"https","http_headers":{"User-Agent":"UA"}},
+            {"url":"https://v/audio","vcodec":"none","acodec":"mp4a","protocol":"https"}]}""".replace("\n", "")
+        val v = Parsers.parseVideoStream(two)
+        assertEquals("https://v/video", v.videoUrl)
+        assertEquals("https://v/audio", v.audioUrl)
+        assertEquals("UA", v.headers["User-Agent"])
+        val info = Parsers.videoAsInfo(two, v)
+        assertEquals("https://v/audio", info.stream.url)
+        assertEquals(2, info.chapters.size)
+        val one = Parsers.parseVideoStream("""{"url":"https://v/both","protocol":"https"}""")
+        assertNull(one.audioUrl)
+        assertEquals("https://v/both", one.videoUrl)
+    }
+}

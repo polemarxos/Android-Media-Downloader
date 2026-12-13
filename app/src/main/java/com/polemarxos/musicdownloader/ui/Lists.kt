@@ -165,7 +165,7 @@ fun ResultList(vm: MainViewModel, results: List<Track>, videos: Boolean = false,
                             }
                         )
                         .combinedClickable(
-                            onClick = { if (selecting) toggle() else vm.play(t) },
+                            onClick = { if (selecting) toggle() else vm.tap(t) },
                             onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); toggle() },
                         )
                         .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),

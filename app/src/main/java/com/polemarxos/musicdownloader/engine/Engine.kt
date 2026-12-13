@@ -203,11 +203,40 @@ object Engine {
 
     suspend fun stream(url: String): Stream = info(url).stream
 
+    /** Picture and sound for watching: [audioUrl] is null when one stream has both. */
+    data class VideoStream(val videoUrl: String, val audioUrl: String?, val headers: Map<String, String>, val isHls: Boolean)
+
+    private val videoCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, VideoStream>>()
+
+    suspend fun videoStream(url: String): VideoStream = withContext(Dispatchers.IO) {
+        videoCache[url]?.let { (t, v) -> if (System.currentTimeMillis() - t < 30 * 60_000) return@withContext v }
+        val req = YoutubeDLRequest(url)
+        // Up to 720p H.264 + AAC: plays smoothly on every phone without using much data.
+        req.addOption("-f", "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b")
+        req.addOption("--no-playlist")
+        req.addOption("-j")
+        req.addOption("--no-warnings")
+        req.addOption("--extractor-args", "youtube:skip=dash,hls,translated_subs")
+        val out = run(req, "watch-${System.nanoTime()}")
+        val v = Parsers.parseVideoStream(out)
+        videoCache[url] = System.currentTimeMillis() to v
+        if (cachedInfo(url) == null) {
+            runCatching { Parsers.videoAsInfo(out, v) }.getOrNull()?.let {
+                infoCache[url] = System.currentTimeMillis() to it
+                infoVersion.value++
+            }
+        }
+        v
+    }
+
     /** Looks up the first songs of a list in the background, so tapping them plays right away. */
-    suspend fun prefetch(tracks: List<Track>) {
+    suspend fun prefetch(tracks: List<Track>, watch: (Track) -> Boolean = { false }) {
         for (t in tracks) {
-            if (cachedInfo(t.url) != null) continue
-            runCatching { info(t.url) }
+            if (watch(t)) {
+                if (videoCache[t.url] == null) runCatching { videoStream(t.url) }
+            } else if (cachedInfo(t.url) == null) {
+                runCatching { info(t.url) }
+            }
         }
     }
 

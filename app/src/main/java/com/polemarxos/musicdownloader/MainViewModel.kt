@@ -84,7 +84,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Looks up the first songs in the background so tapping them plays right away. */
     private fun prefetch(tracks: List<Track>) {
         prefetchJob?.cancel()
-        prefetchJob = viewModelScope.launch { Engine.prefetch(tracks.take(5)) }
+        prefetchJob = viewModelScope.launch {
+            Engine.prefetch(tracks.take(5)) { videoTap == "watch" && isVideoTrack(it) }
+        }
     }
     /** A one-time message for the snackbar. */
     var message by mutableStateOf<String?>(null)
@@ -453,15 +455,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tapping a song plays it (tap again to pause). */
     fun play(track: Track) = Player.play(getApplication(), track)
 
-    /** A downloaded video playing in the in-app video player. */
-    var videoToPlay by mutableStateOf<Uri?>(null)
+    /** What the full-screen video player shows: a downloaded file or a video streamed from the web. */
+    sealed interface VideoSource {
+        data class File(val uri: Uri, val title: String) : VideoSource
+        data class Web(val track: Track) : VideoSource
+    }
+    var videoToPlay by mutableStateOf<VideoSource?>(null)
+
+    var videoTap by mutableStateOf(settings.videoTap); private set
+    fun changeVideoTap(v: String) { videoTap = v; settings.videoTap = v }
+
+    /** A video (not a YouTube Music song, a Spotify song or an audio-only site). */
+    fun isVideoTrack(t: Track): Boolean {
+        if (isSong(t) || t.url.startsWith("ytsearch") || t.known != null) return false
+        val audioSites = listOf("soundcloud.com", "bandcamp.com", "mixcloud.com", "audiomack.com")
+        return audioSites.none { t.url.contains(it) }
+    }
+
+    /** Tapping a result: videos open the video player, songs play in the music player. */
+    fun tap(t: Track) {
+        if (videoTap == "watch" && isVideoTrack(t)) watch(t) else play(t)
+    }
+
+    fun watch(t: Track) {
+        Player.pause()
+        videoToPlay = VideoSource.Web(t)
+    }
 
     /** Plays a downloaded song, then the next ones in the Downloads list (videos open in the video player). */
     fun playDownload(d: DownloadItem) {
         if (d.video) {
             val uri = d.fileUri ?: return
             Player.pause()
-            videoToPlay = Uri.parse(uri)
+            videoToPlay = VideoSource.File(Uri.parse(uri), d.track.title)
             return
         }
         val list = Downloads.items.value.asReversed().filter { it.status == DownloadStatus.Done && it.fileUri != null && !it.video }

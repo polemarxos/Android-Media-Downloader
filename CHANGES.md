@@ -1,5 +1,11 @@
 # Changes
 
+## 1.5.1
+- Tapping a video now shows the video (picture and sound, up to 720p) in a full-screen player instead of only playing the sound. From there you can download it or switch to "Listen only".
+- Songs still play in the music player at the bottom.
+- New setting (Settings → Video → Tapping a video): "Watch the video" or "Listen only" to save data.
+- The first videos in the results are prepared in the background, so they start quickly.
+
 ## 1.5.0
 - Search finds songs and videos together: songs (from YouTube Music) are marked SONG, videos have wide pictures with their length and are marked VIDEO. Use the All · Songs · Videos filter to see only one kind.
 - When you tap ⬇, the menu suggests what fits: Music first for songs, Video first for videos.

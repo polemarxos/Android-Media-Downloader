@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Download
@@ -103,6 +104,10 @@ private val videoHeights = listOf(
     Opt(360, "360p", "Smallest"), Opt(480, "480p"), Opt(720, "720p HD"), Opt(1080, "1080p Full HD"),
     Opt(1440, "1440p"), Opt(2160, "4K"), Opt(0, "Best available", "Can be very big"),
 )
+private val videoTaps = listOf(
+    Opt("watch", "Watch the video", "Picture and sound, up to 720p"),
+    Opt("listen", "Listen only", "Sound only – uses much less data"),
+)
 private val compressions = listOf(
     Opt("off", "Off", "Keep the video as downloaded"),
     Opt("light", "Light", "A little smaller, same look"),
@@ -174,7 +179,8 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                     }
                     item {
                         Section("Video") {
-                            Choice(Icons.Rounded.Movie, "Highest quality", videoHeights, vm.videoMaxHeight, vm::changeVideoMaxHeight)
+                            Choice(Icons.Rounded.PlayCircle, "Tapping a video", videoTaps, vm.videoTap, vm::changeVideoTap)
+                            Choice(Icons.Rounded.Movie, "Download quality", videoHeights, vm.videoMaxHeight, vm::changeVideoMaxHeight)
                             Toggle(Icons.Rounded.Tv, "Plays on every device", "H.264 video. Off: sometimes sharper (VP9/AV1), but not every player supports it",
                                 vm.videoCompatible, vm::changeVideoCompatible)
                             Choice(Icons.Rounded.ClosedCaption, "Subtitles", subtitleOpts, vm.subtitles, vm::changeSubtitles,

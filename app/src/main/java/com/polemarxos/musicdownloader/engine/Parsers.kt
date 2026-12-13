@@ -115,20 +115,52 @@ object Parsers {
         if (!url.startsWith("http")) throw RuntimeException("No playable stream found")
         val map = mutableMapOf<String, String>()
         headers?.keys()?.forEach { k -> map[k] = headers.optString(k) }
-        val chapters = mutableListOf<Chapter>()
-        o.optJSONArray("chapters")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val c = arr.optJSONObject(i) ?: continue
-                chapters += Chapter(c.optDouble("start_time", 0.0), c.optDouble("end_time", 0.0), c.optString("title").ifBlank { "Part ${i + 1}" })
-            }
-        }
         return Engine.Info(
             stream = Engine.Stream(url, map, protocol.contains("m3u8") || url.contains(".m3u8")),
-            chapters = chapters.filter { it.end > it.start },
+            chapters = chapters(o),
             durationSeconds = o.optDouble("duration", Double.NaN).takeIf { !it.isNaN() },
             title = o.optString("title"),
         )
     }
 
     fun parseStream(json: String): Engine.Stream = parseInfo(json).stream
+
+    fun chapters(o: JSONObject): List<Chapter> {
+        val out = mutableListOf<Chapter>()
+        o.optJSONArray("chapters")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val c = arr.optJSONObject(i) ?: continue
+                out += Chapter(c.optDouble("start_time", 0.0), c.optDouble("end_time", 0.0), c.optString("title").ifBlank { "Part ${i + 1}" })
+            }
+        }
+        return out.filter { it.end > it.start }
+    }
+
+    /** yt-dlp `-f video+audio -j` → the video and audio URLs (or one URL with both). */
+    /** The same answer as an audio [Engine.Info] (sound stream + chapters), so one look-up serves both. */
+    fun videoAsInfo(output: String, v: Engine.VideoStream): Engine.Info {
+        val o = JSONObject(output.lineSequence().map { it.trim() }.first { it.startsWith("{") })
+        return Engine.Info(Engine.Stream(v.audioUrl ?: v.videoUrl, v.headers, v.isHls), chapters(o),
+            o.optDouble("duration", Double.NaN).takeIf { !it.isNaN() }, o.optString("title"))
+    }
+
+    fun parseVideoStream(output: String): Engine.VideoStream {
+        val line = output.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("{") } ?: throw RuntimeException("No video stream found")
+        val o = JSONObject(line)
+        fun headers(j: JSONObject?): Map<String, String> {
+            val h = j?.optJSONObject("http_headers") ?: o.optJSONObject("http_headers") ?: return emptyMap()
+            return h.keys().asSequence().associateWith { h.optString(it) }
+        }
+        val req = o.optJSONArray("requested_formats")
+        if (req != null && req.length() >= 2) {
+            val a = req.optJSONObject(0)
+            val b = req.optJSONObject(1)
+            val video = if (a.optString("vcodec") != "none") a else b
+            val audio = if (video === a) b else a
+            return Engine.VideoStream(video.optString("url"), audio.optString("url"), headers(video),
+                video.optString("protocol").contains("m3u8"))
+        }
+        val url = o.optString("url").takeIf { it.startsWith("http") } ?: throw RuntimeException("No video stream found")
+        return Engine.VideoStream(url, null, headers(null), o.optString("protocol").contains("m3u8") || url.contains(".m3u8"))
+    }
 }

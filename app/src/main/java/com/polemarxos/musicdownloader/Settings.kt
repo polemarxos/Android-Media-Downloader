@@ -65,6 +65,11 @@ class Settings(context: Context) {
         get() = p.getBoolean("autoSubtitles", false)
         set(v) = p.edit().putBoolean("autoSubtitles", v).apply()
 
+    /** Tapping a video: "watch" (picture + sound) or "listen" (sound only, less data). */
+    var videoTap: String
+        get() = p.getString("videoTap", "watch") ?: "watch"
+        set(v) = p.edit().putString("videoTap", v).apply()
+
     /** Search filter: "all", "songs" or "videos". */
     var searchFilter: String
         get() = p.getString("searchFilter", "all") ?: "all"

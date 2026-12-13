@@ -162,7 +162,7 @@ fun MainScreen(vm: MainViewModel, tab: MutableIntState) {
     DuplicateDialog(vm)
     DuplicatesFinder(vm)
     TagEditor(vm)
-    vm.videoToPlay?.let { VideoPlayer(it) { vm.videoToPlay = null } }
+    vm.videoToPlay?.let { VideoPlayer(vm, it) { vm.videoToPlay = null } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
