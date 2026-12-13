@@ -77,8 +77,6 @@ fun PlayerBar(vm: MainViewModel) {
                         color = if (s.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { showLyrics = true }) { Icon(Icons.Rounded.Lyrics, "Lyrics") }
-                if (s.hasPrevious) IconButton(onClick = { Player.previous() }) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
                 if (s.loading) {
                     CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
                 } else {
@@ -86,7 +84,6 @@ fun PlayerBar(vm: MainViewModel) {
                         Icon(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (s.playing) "Pause" else "Play")
                     }
                 }
-                if (s.hasNext) IconButton(onClick = { Player.next() }) { Icon(Icons.Rounded.SkipNext, "Next") }
                 if (!s.local) {
                     IconButton(onClick = { vm.download(track) }) {
                         Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
@@ -94,18 +91,26 @@ fun PlayerBar(vm: MainViewModel) {
                 }
                 IconButton(onClick = { Player.close() }) { Icon(Icons.Rounded.Close, "Close player") }
             }
-            if (s.durationMs > 0) {
-                Slider(
-                    value = dragging ?: (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f),
-                    onValueChange = { dragging = it },
-                    onValueChangeFinished = {
-                        dragging?.let { Player.seekTo((it * s.durationMs).toLong()) }
-                        dragging = null
-                    },
-                    modifier = Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 12.dp),
-                )
-            } else {
-                Spacer(Modifier.height(8.dp))
+            // Second row: lyrics, previous, seek bar, next – so the song title keeps its room.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { showLyrics = true }) { Icon(Icons.Rounded.Lyrics, "Lyrics") }
+                IconButton(onClick = { Player.previous() }, enabled = s.hasPrevious || s.positionMs > 3000) {
+                    Icon(Icons.Rounded.SkipPrevious, "Previous")
+                }
+                if (s.durationMs > 0) {
+                    Slider(
+                        value = dragging ?: (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f),
+                        onValueChange = { dragging = it },
+                        onValueChangeFinished = {
+                            dragging?.let { Player.seekTo((it * s.durationMs).toLong()) }
+                            dragging = null
+                        },
+                        modifier = Modifier.weight(1f).height(28.dp),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                IconButton(onClick = { Player.next() }, enabled = s.hasNext) { Icon(Icons.Rounded.SkipNext, "Next") }
             }
         }
     }

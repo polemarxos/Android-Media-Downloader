@@ -1,5 +1,10 @@
 # Changes
 
+## 1.3.1
+- Slimmer search bar, without text inside.
+- Under the search bar you can now see which sites' links work: YouTube, YouTube Music, Spotify, SoundCloud, Bandcamp, Mixcloud, Audiomack, Vimeo, TikTok, Instagram, Facebook, X, Twitch, Dailymotion, Reddit, Bilibili, Archive.org and 1000+ more.
+- The player at the bottom shows the whole song title again: previous / next and lyrics moved to the row with the seek bar.
+
 ## 1.3.0
 - Songs start playing much faster: the download engine now keeps its cache (before, every song started from zero), and the first results are prepared in the background while you look at the list.
 - Pasted or shared links (Spotify, YouTube, SoundCloud) now open as a list of songs: tap a song to listen, tap ⬇ to download it, or use "Download all" / "Follow".

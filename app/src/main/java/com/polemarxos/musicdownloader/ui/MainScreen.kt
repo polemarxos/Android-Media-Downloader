@@ -159,29 +159,19 @@ private fun SearchTab(vm: MainViewModel) {
     var focused by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        SearchBox(
             value = vm.query,
             onValueChange = { vm.onQueryChange(it) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                .onFocusChanged { focused = it.isFocused },
-            placeholder = { Text("Search, or paste a Spotify / YouTube link") },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            trailingIcon = {
-                if (vm.query.isNotEmpty()) {
-                    IconButton(onClick = { vm.clearQuery() }) { Icon(Icons.Rounded.Close, "Clear") }
-                } else {
-                    IconButton(onClick = {
-                        val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                            .primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-                        if (!clip.isNullOrBlank()) vm.handleShared(clip)
-                        else vm.message = "The clipboard is empty"
-                    }) { Icon(Icons.Rounded.ContentPaste, "Paste link") }
-                }
+            onFocus = { focused = it },
+            onSubmit = { focus.clearFocus(); vm.submit() },
+            isLink = isLink,
+            onClear = { vm.clearQuery() },
+            onPaste = {
+                val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                    .primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                if (!clip.isNullOrBlank()) vm.handleShared(clip)
+                else vm.message = "The clipboard is empty"
             },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            keyboardOptions = KeyboardOptions(imeAction = if (isLink) ImeAction.Go else ImeAction.Search),
-            keyboardActions = KeyboardActions(onAny = { focus.clearFocus(); vm.submit() }),
         )
 
         if (isLink && vm.showingLink) {
@@ -245,9 +235,8 @@ private fun SearchTab(vm: MainViewModel) {
             vm.results.isEmpty() && vm.searchedFor != null -> CenterMessage("No results", "Try other words.")
             vm.results.isEmpty() -> CenterMessage(
                 "Find a song",
-                "Search YouTube and YouTube Music. Tap a song to listen, tap ⬇ to download it, " +
-                    "long-press to pick several.\n\nFor Spotify or SoundCloud: copy the link of a song, album or playlist " +
-                    "(Share → Copy link) and paste it in the box – or share it straight to Music Downloader.",
+"Type above to search YouTube and YouTube Music. Tap a song to listen, ⬇ to download, long-press to pick several. " +
+                    "Links can also be shared straight to Music Downloader.",
                 icon = true,
             )
             else -> ResultList(vm, vm.results)

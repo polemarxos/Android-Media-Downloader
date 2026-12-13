@@ -274,6 +274,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val showingLink: Boolean
         get() = linkContent != null && Links.extractUrl(query)?.let { it == linkContent?.url } == true
 
+    /** For the store screenshots only. */
+    @androidx.annotation.VisibleForTesting
+    internal fun showPreview(query: String, results: List<Track>, link: LinkContent? = null) {
+        this.query = query
+        this.results = results
+        linkContent = link
+        searchedFor = if (link == null) query else null
+    }
+
     fun closeLink() {
         linkContent = null
         results = emptyList()

@@ -46,3 +46,11 @@ All APKs must be signed with the same key, otherwise Android refuses to install 
 ## Note
 
 Only download what you have the right to download.
+
+### Agora store
+
+Every release is also published to the Agora app store (Applications tab):
+`python3 tools/publish_agora.py --store <BoardGames-Android clone> --apk <arm64 release APK>`.
+It updates only this app's files there (APK, icon, screenshots, changelog, source zip, its apps.json entry).
+The versionCode (`appVersionCode` in `app/build.gradle.kts`) goes up by exactly 1 with every release.
+Store screenshots are rendered from the real screens: `./gradlew testDebugUnitTest -Pscreenshots --tests '*StoreScreenshots*'`.

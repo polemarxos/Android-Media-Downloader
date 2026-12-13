@@ -6,10 +6,10 @@ plugins {
 
 // The app version. Bump it (and add a section to CHANGES.md) for every release:
 // a push to main with a version that has no GitHub release yet publishes one.
-val appVersion = "1.3.0"
+val appVersion = "1.3.1"
 
-// 1.2.3 -> 10203 (each part 0..99)
-val appVersionCode = appVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
+// Goes up by exactly 1 with every release (the Agora store requires it). 1.3.0 was 10300.
+val appVersionCode = 10301
 
 android {
     namespace = "com.polemarxos.musicdownloader"
@@ -61,6 +61,10 @@ android {
         jniLibs.excludes += "lib/x86/**"
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -102,4 +106,16 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    // Store screenshots (run with -Pscreenshots, see README)
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.81.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.81.0")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// The screenshot test is slow (it renders the real screens with Robolectric): only with -Pscreenshots.
+tasks.withType<Test>().configureEach {
+    if (!project.hasProperty("screenshots")) exclude("**/StoreScreenshots*") else systemProperty("roborazzi.test.record", "true")
+    systemProperty("screenshots.dir", rootProject.file("store/screenshots").absolutePath)
 }

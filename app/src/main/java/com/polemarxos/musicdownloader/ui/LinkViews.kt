@@ -4,7 +4,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.view.textclassifier.TextClassifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -88,24 +94,28 @@ fun LinkHeader(vm: MainViewModel, c: LinkContent) {
     }
 }
 
-/** Under the empty search box: says that links work, and offers the link that is in the clipboard. */
+/** The sites whose links can be pasted (yt-dlp knows 1000+; these are the main ones for music). */
+val supportedSites = listOf(
+    "YouTube", "YouTube Music", "Spotify", "SoundCloud", "Bandcamp", "Mixcloud", "Audiomack", "Vimeo",
+    "TikTok", "Instagram", "Facebook", "X (Twitter)", "Twitch", "Dailymotion", "Reddit", "Bilibili", "Archive.org",
+)
+
+/** Under the empty search box: which sites' links work, and the link that is in the clipboard. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PasteHint(vm: MainViewModel) {
     val context = LocalContext.current
     var clipHasLink by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { clipHasLink = clipboardHasLink(context) }
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
         AssistChip(
             onClick = {
                 val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
                 if (!clip.isNullOrBlank() && Links.isLink(clip)) vm.handleShared(clip)
-                else vm.message = "Copy a Spotify, YouTube or SoundCloud link first (in that app: Share → Copy link)"
+                else vm.message = "Copy a link first (in the other app: Share → Copy link)"
             },
-            label = { Text(if (clipHasLink) "Paste the link you copied" else "Paste a Spotify / YouTube / SoundCloud link") },
+            label = { Text(if (clipHasLink) "Paste the link you copied" else "Paste a link") },
             leadingIcon = { Icon(Icons.Rounded.ContentPaste, null, Modifier.size(AssistChipDefaults.IconSize)) },
             colors = if (clipHasLink) AssistChipDefaults.assistChipColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -113,6 +123,26 @@ fun PasteHint(vm: MainViewModel) {
                 leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) else AssistChipDefaults.assistChipColors(),
         )
+        Text(
+            "Links from these sites work (songs, albums, playlists, videos):",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            supportedSites.forEach { site ->
+                Text(
+                    site, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+            val uri = LocalUriHandler.current
+            Text(
+                "+ 1000 more sites", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { uri.openUri("https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md") }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 

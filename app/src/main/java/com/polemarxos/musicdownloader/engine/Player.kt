@@ -186,6 +186,12 @@ object Player {
         }
     }
 
+    /** For the store screenshots only. */
+    @androidx.annotation.VisibleForTesting
+    internal fun showPreview(state: State) {
+        _state.value = state
+    }
+
     fun toggle() {
         val p = exo ?: return
         if (p.isPlaying) p.pause() else p.play()
