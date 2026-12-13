@@ -207,8 +207,7 @@ class DownloadService : Service() {
     private fun finish() {
         if (doneCount + failCount > 0 && hasNotificationPermission()) {
             val text = buildString {
-                append(if (doneCount == 1) "1 song saved" else "$doneCount songs saved")
-                append(" to ${MusicStore.folderLabel(null)}")
+                append(if (doneCount == 1) "1 download saved" else "$doneCount downloads saved")
                 if (failCount > 0) append(" · $failCount failed")
             }
             val n = NotificationCompat.Builder(this, CHANNEL)

@@ -84,13 +84,6 @@ fun PlayerBar(vm: MainViewModel) {
                         Icon(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (s.playing) "Pause" else "Play")
                     }
                 }
-                if (!s.local) {
-                    DownloadChoice(vm, { video -> vm.download(track, video) }) { click ->
-                        IconButton(onClick = click) {
-                            Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
                 IconButton(onClick = { Player.close() }) { Icon(Icons.Rounded.Close, "Close player") }
             }
             // Second row: lyrics, previous, seek bar, next – so the song title keeps its room.
@@ -113,6 +106,13 @@ fun PlayerBar(vm: MainViewModel) {
                     Spacer(Modifier.weight(1f))
                 }
                 IconButton(onClick = { Player.next() }, enabled = s.hasNext) { Icon(Icons.Rounded.SkipNext, "Next") }
+                if (!s.local) {
+                    DownloadChoice(vm, { video -> vm.download(track, video) }) { click ->
+                        IconButton(onClick = click) {
+                            Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
             }
         }
     }

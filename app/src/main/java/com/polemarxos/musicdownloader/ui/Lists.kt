@@ -109,25 +109,30 @@ fun ResultList(vm: MainViewModel, results: List<Track>) {
     Column(Modifier.fillMaxSize()) {
         if (selecting) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-                Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Stop selecting") }
-                    Text("${selected.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = { selected = results.map { it.url }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Select all") }
-                    TextButton(onClick = {
-                        vm.downloadMany(results.filter { it.url in selected }, video = false)
-                        selected = emptySet()
-                    }) {
-                        Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Music")
+                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Stop selecting") }
+                        Text("${selected.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = { selected = results.map { it.url }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Select all") }
                     }
-                    TextButton(onClick = {
-                        vm.downloadMany(results.filter { it.url in selected }, video = true)
-                        selected = emptySet()
-                    }) {
-                        Icon(Icons.Rounded.Movie, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Video")
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { vm.downloadMany(results.filter { it.url in selected }, video = false); selected = emptySet() },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Music", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { vm.downloadMany(results.filter { it.url in selected }, video = true); selected = emptySet() },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Rounded.Movie, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Video", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -242,8 +247,9 @@ fun DownloadsTab(vm: MainViewModel) {
                     IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, "Delete") }
                 } else {
                     Text(
-                        "Long-press to select", Modifier.weight(1f).padding(start = 12.dp),
+                        if (active > 0 || failed > 0) "" else "Long-press to select", Modifier.weight(1f).padding(start = 12.dp),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     if (active > 0) TextButton(onClick = { Downloads.cancelAll() }) { Text("Cancel all") }
                     if (failed > 0) TextButton(onClick = { Downloads.retryFailed(context) }) { Text("Retry failed") }

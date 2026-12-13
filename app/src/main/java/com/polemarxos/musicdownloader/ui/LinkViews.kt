@@ -55,6 +55,7 @@ import com.polemarxos.musicdownloader.engine.LinkContent
 import com.polemarxos.musicdownloader.engine.Links
 
 /** Title and actions above the songs of a pasted link. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LinkHeader(vm: MainViewModel, c: LinkContent) {
     val kind = when (Links.spotify(c.url)?.first) {
@@ -76,7 +77,7 @@ fun LinkHeader(vm: MainViewModel, c: LinkContent) {
             IconButton(onClick = { vm.closeLink() }) { Icon(Icons.Rounded.Close, "Close") }
         }
         if (c.tracks.size > 1) {
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 DownloadChoice(vm, { video -> vm.downloadMany(c.tracks, video) }) { click ->
                     Button(onClick = click) {
                         Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
@@ -182,7 +183,7 @@ fun ChapterDialog(vm: MainViewModel) {
                 Spacer(Modifier.size(8.dp))
                 LazyColumn(Modifier.heightIn(max = 260.dp)) {
                     itemsIndexed(q.chapters) { i, c ->
-                        Row(Modifier.padding(vertical = 3.dp)) {
+                        Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${i + 1}.", Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 com.polemarxos.musicdownloader.engine.Chapters.cleanTitle(c.title), Modifier.weight(1f),

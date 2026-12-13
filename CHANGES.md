@@ -1,5 +1,13 @@
 # Changes
 
+## 1.4.1
+- Fixed text squeezed or cut off on small screens and with large text: the app name, the "selected" bar (Music and Video buttons now on their own row), the Follow button, the Downloads header and the start screen.
+- The player at the bottom gives the song title more room (the download button moved to the second row).
+- Choosing Video for a Spotify song now gets the music video instead of an audio-only upload.
+- Clearing the search box after opening a link no longer leaves its songs on the screen.
+- The "Downloads finished" notification counts videos too.
+- Chapter lengths line up with their names.
+
 ## 1.4.0
 - The app is now called Music/Video Downloader, with a new icon.
 - Download videos too: tap ⬇ and choose Music or Video. When you select several songs, there are Music and Video buttons. Videos are saved as MP4 in Movies/Music Downloader.

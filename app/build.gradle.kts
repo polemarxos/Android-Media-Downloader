@@ -6,10 +6,10 @@ plugins {
 
 // The app version. Bump it (and add a section to CHANGES.md) for every release:
 // a push to main with a version that has no GitHub release yet publishes one.
-val appVersion = "1.4.0"
+val appVersion = "1.4.1"
 
 // Goes up by exactly 1 with every release (the Agora store requires it). 1.3.0 was 10300.
-val appVersionCode = 10302
+val appVersionCode = 10303
 
 android {
     namespace = "com.polemarxos.musicdownloader"
@@ -116,6 +116,6 @@ dependencies {
 
 // The screenshot test is slow (it renders the real screens with Robolectric): only with -Pscreenshots.
 tasks.withType<Test>().configureEach {
-    if (!project.hasProperty("screenshots")) exclude("**/StoreScreenshots*") else systemProperty("roborazzi.test.record", "true")
+    if (!project.hasProperty("screenshots")) { exclude("**/StoreScreenshots*"); exclude("**/LayoutCheck*") } else systemProperty("roborazzi.test.record", "true")
     systemProperty("screenshots.dir", rootProject.file("store/screenshots").absolutePath)
 }

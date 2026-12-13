@@ -157,6 +157,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearQuery() {
+        if (linkContent != null) { linkContent = null; results = emptyList(); searchedFor = null }
         query = ""
         searchJob?.cancel()
         searching = false
@@ -283,6 +284,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchedFor = if (link == null) query else null
     }
 
+    /** For layout checks only: show dialogs with sample content. */
+    @androidx.annotation.VisibleForTesting
+    internal fun showPreviewDialogs(chapter: ChapterQuestion? = null, dup: DuplicateQuestion? = null, tags: TagEdit? = null, upd: UpdateState? = null) {
+        chapterQuestion = chapter
+        duplicate = dup
+        tagEdit = tags
+        if (upd != null) update = upd
+    }
+
     fun closeLink() {
         linkContent = null
         results = emptyList()
@@ -315,7 +325,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Download button: [video] = null means "use the setting / ask". */
     fun download(track: Track, video: Boolean) {
         if (video) {
-            Downloads.add(getApplication(), listOf(track), video = true)
+            // Spotify songs are found by a YouTube search for "… audio": for the video, look for the music video instead.
+            val t = if (track.url.startsWith("ytsearch1:") && track.url.endsWith(" audio"))
+                track.copy(url = track.url.removeSuffix(" audio") + " official video") else track
+            Downloads.add(getApplication(), listOf(t), video = true)
             message = "Downloading the video"
             return
         }

@@ -4,6 +4,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.polemarxos.musicdownloader.MainViewModel
@@ -93,7 +96,16 @@ fun MainScreen(vm: MainViewModel, tab: MutableIntState) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(when (tab.intValue) { 0 -> "Music/Video Downloader"; 1 -> "Downloads"; else -> "Playlists" }) },
+                title = {
+                    androidx.compose.foundation.text.BasicText(
+                        when (tab.intValue) { 0 -> "Music/Video Downloader"; 1 -> "Downloads"; else -> "Playlists" },
+                        maxLines = 1,
+                        style = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                            minFontSize = 14.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize,
+                        ),
+                    )
+                },
                 actions = {
                     IconButton(onClick = { showSettings = true }) {
                         Icon(Icons.Rounded.Settings, contentDescription = "Settings")
@@ -246,8 +258,11 @@ private fun SearchTab(vm: MainViewModel) {
 
 @Composable
 internal fun CenterMessage(title: String, text: String?, busy: Boolean = false, icon: Boolean = false) {
+    // Scrolls when it doesn't fit (small screens, big text); centered otherwise.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .heightIn(min = maxHeight).padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -272,5 +287,6 @@ internal fun CenterMessage(title: String, text: String?, busy: Boolean = false, 
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
+    }
     }
 }
