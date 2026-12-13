@@ -1,5 +1,10 @@
 # Changes
 
+## 1.6.2
+- Much faster playing: songs and videos are now looked up the quick way (one request to YouTube instead of downloading its web page and player code); if that doesn't work for a song, the app falls back to the full way by itself.
+- The song you tap comes first: background look-ups pause until it plays, and look-ups that are no longer needed (after a new search or filter) are really stopped instead of slowing the phone down.
+- The engine check at start no longer holds up playing for more than a few seconds.
+
 ## 1.6.1
 - Fixed: songs and videos could not play after moving to the new app ("Can't play this song"). The download engine is now checked for updates every time the app starts, and searching, playing and downloading wait for that check.
 - Faster playing: the first 10 results of the list you're looking at (also after switching All / Songs / Videos) are prepared in the background, two at a time; a result starts getting ready the moment your finger touches it; and prepared songs stay ready for 4 hours instead of 30 minutes.

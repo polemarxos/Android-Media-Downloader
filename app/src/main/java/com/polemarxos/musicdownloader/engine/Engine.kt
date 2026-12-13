@@ -75,6 +75,43 @@ object Engine {
     fun forget(url: String) {
         infoCache.remove(url)
         videoCache.remove(url)
+        fullLookup += url // the quick way failed for this one: use yt-dlp's full way next time
+    }
+
+    /** Links the quick way didn't work for (see [quickArgs]). */
+    private val fullLookup: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * The quick way to look up a YouTube stream for playing: one request to YouTube's VR client, which gives
+     * direct links – no web page, no player code to download and no signature puzzle to solve (that is where
+     * most of the waiting went). If it doesn't work, the full way is used ([lookup]).
+     */
+    private const val QUICK = "youtube:player_client=android_vr;player_skip=webpage,configs;skip=dash,hls,translated_subs"
+    private const val FULL = "youtube:skip=dash,hls,translated_subs"
+
+    /** Runs a play look-up: the quick way first (YouTube only), the full way if that fails or gives nothing. */
+    private suspend fun <T> lookup(url: String, format: String, id: String, parse: (String) -> T, ok: (T) -> Boolean): Pair<String, T> {
+        fun request(args: String) = YoutubeDLRequest(url).apply {
+            addOption("-f", format)
+            addOption("--no-playlist")
+            addOption("-j")
+            addOption("--no-warnings")
+            addOption("--extractor-args", args)
+        }
+        if ((Links.isYouTube(url) || url.startsWith("ytsearch")) && url !in fullLookup) {
+            try {
+                val out = run(request(QUICK), "$id-quick-${System.nanoTime()}")
+                val v = parse(out)
+                if (ok(v)) return out to v
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w("Engine", "quick look-up failed for $url: ${e.message}")
+            }
+            fullLookup += url
+        }
+        val out = run(request(FULL), "$id-${System.nanoTime()}")
+        return out to parse(out)
     }
 
     private fun forgetAll() {
@@ -84,11 +121,23 @@ object Engine {
 
     private suspend fun run(request: YoutubeDLRequest, id: String, progress: ((Float, String) -> Unit)? = null): String {
         awaitReady()
-        kotlinx.coroutines.withTimeoutOrNull(30_000) { startupCheck.await() }
+        kotlinx.coroutines.withTimeoutOrNull(8_000) { startupCheck.await() }
         cacheDir?.let { request.addOption("--cache-dir", it) }
         updateLock.withLock { } // if yt-dlp is being updated right now, wait for it to finish
         try {
-            return YoutubeDL.getInstance().execute(request, id) { p, _, line -> progress?.invoke(p, line) }.out
+            // yt-dlp runs as its own process: when the caller gives up (new search, another song), stop it too,
+            // instead of letting it use the phone's CPU and network while the next one waits.
+            return coroutineScope {
+                val job = async(Dispatchers.IO) {
+                    YoutubeDL.getInstance().execute(request, id) { p, _, line -> progress?.invoke(p, line) }.out
+                }
+                try {
+                    job.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
+                    throw e
+                }
+            }
         } catch (e: YoutubeDL.CanceledException) {
             throw e
         } catch (e: YoutubeDLException) {
@@ -206,14 +255,7 @@ object Engine {
         cachedInfo(url)?.let { return@withContext it }
         infoLocks.getOrPut(url) { Mutex() }.withLock {
             cachedInfo(url)?.let { return@withLock it }
-            val req = YoutubeDLRequest(url)
-            req.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
-            req.addOption("--no-playlist")
-            req.addOption("-j")
-            req.addOption("--no-warnings")
-            // Only the stream is needed: skip YouTube's extra DASH/HLS manifest requests.
-            req.addOption("--extractor-args", "youtube:skip=dash,hls,translated_subs")
-            val i = Parsers.parseInfo(run(req, "info-${System.nanoTime()}"))
+            val i = lookup(url, "bestaudio[ext=m4a]/bestaudio/best", "info", Parsers::parseInfo) { it.stream.url.isNotBlank() }.second
             infoCache[url] = System.currentTimeMillis() to i
             infoVersion.value++
             i
@@ -239,15 +281,11 @@ object Engine {
     private val videoLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
 
     private suspend fun videoStreamNow(url: String): VideoStream {
-        val req = YoutubeDLRequest(url)
         // Up to 720p H.264 + AAC: plays smoothly on every phone without using much data.
-        req.addOption("-f", "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b")
-        req.addOption("--no-playlist")
-        req.addOption("-j")
-        req.addOption("--no-warnings")
-        req.addOption("--extractor-args", "youtube:skip=dash,hls,translated_subs")
-        val out = run(req, "watch-${System.nanoTime()}")
-        val v = Parsers.parseVideoStream(out)
+        val (out, v) = lookup(
+            url, "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b", "watch",
+            Parsers::parseVideoStream,
+        ) { it.videoUrl.isNotBlank() }
         videoCache[url] = System.currentTimeMillis() to v
         if (cachedInfo(url) == null) {
             runCatching { Parsers.videoAsInfo(out, v) }.getOrNull()?.let {
@@ -260,14 +298,14 @@ object Engine {
 
     /** Looks up the first songs of a list in the background, so tapping them plays right away. */
     suspend fun prefetch(tracks: List<Track>, watch: (Track) -> Boolean = { false }) = coroutineScope {
-        // Two at a time: the first results are ready sooner, without slowing the phone down.
-        val todo = tracks.filter { if (watch(it)) cachedVideo(it.url) == null else cachedInfo(it.url) == null }
-        val queue = kotlinx.coroutines.channels.Channel<Track>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-        todo.forEach { queue.trySend(it) }
-        queue.close()
-        repeat(2) {
-            launch {
-                for (t in queue) runCatching { warm(t, watch(t)) }
+        // One at a time, top to bottom: a phone runs one yt-dlp well; several at once make each of them slow.
+        for (t in tracks) {
+            if (if (watch(t)) cachedVideo(t.url) != null else cachedInfo(t.url) != null) continue
+            try {
+                warm(t, watch(t))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
             }
         }
     }

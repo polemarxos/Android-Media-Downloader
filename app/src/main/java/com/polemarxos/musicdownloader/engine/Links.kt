@@ -27,6 +27,10 @@ object Links {
 
     fun isSpotify(url: String) = spotify(url) != null
 
+    /** YouTube or YouTube Music (watch, youtu.be, shorts, music). */
+    fun isYouTube(url: String): Boolean =
+        Regex("""^https?://([\w-]+\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)/""", RegexOption.IGNORE_CASE).containsMatchIn(url)
+
     private val featRegex = Regex("""\s*[(\[](?:feat\.?|ft\.?|featuring|with)\s[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
     private val dashExtras = Regex(
         """\s+-\s+(?:\d{4}\s+)?(?:remaster(?:ed)?|single version|radio edit|mono|stereo|\d{4} remaster(?:ed)?).*$""",

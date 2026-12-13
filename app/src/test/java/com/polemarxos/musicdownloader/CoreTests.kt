@@ -523,3 +523,15 @@ class MoveTest {
         assertEquals("MusicDownloader-arm64-v8a.apk", com.polemarxos.musicdownloader.update.Versions.pickApk(assets, listOf("arm64-v8a"))!!.name)
     }
 }
+
+class QuickLookupTest {
+    @Test fun youtubeLinks() {
+        assertTrue(Links.isYouTube("https://www.youtube.com/watch?v=abc"))
+        assertTrue(Links.isYouTube("https://music.youtube.com/watch?v=abc"))
+        assertTrue(Links.isYouTube("https://youtu.be/2dPu30bg8vE"))
+        assertTrue(Links.isYouTube("https://m.youtube.com/shorts/x"))
+        assertFalse(Links.isYouTube("https://soundcloud.com/a/b"))
+        assertFalse(Links.isYouTube("ytsearch1:artist - title audio"))
+        assertFalse(Links.isYouTube("https://notyoutube.com/watch"))
+    }
+}
