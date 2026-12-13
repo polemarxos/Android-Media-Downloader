@@ -150,7 +150,17 @@ def main():
     diff = sh("git", "diff", "--cached", "--", "apps.json", cwd=store)
     print(f"Staged {len(staged)} files; apps.json diff lines: {len(diff.splitlines())}")
     if a.dry_run:
-        print(diff[:3000]); return
+        print(diff[:3000])
+        # Undo everything (only this app's paths were touched).
+        sh("git", "reset", "-q", "--", *files, cwd=store)
+        sh("git", "checkout", "--", "apps.json", cwd=store)
+        for p in files:
+            if p != "apps.json" and not sh("git", "ls-files", "--", p, cwd=store):
+                full = os.path.join(store, p)
+                shutil.rmtree(full) if os.path.isdir(full) else os.remove(full)
+            elif p != "apps.json":
+                sh("git", "checkout", "--", p, cwd=store)
+        return
     sh("git", "commit", "-m", f"Music Downloader {name}", cwd=store)
     sh("git", "push", cwd=store)
     print(f"Published Music Downloader {name} ({code})")
