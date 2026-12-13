@@ -115,19 +115,25 @@ def main():
             sys.exit("source zip is missing keystore/release.jks")
 
     # apps.json: only this app's entry
+    listing = {
+        "title": "Music/Video Downloader",
+        "genre": "Music & video downloader",
+        "mode": "Online",
+        "description": "Search YouTube and YouTube Music, listen, and download music (MP3, M4A, Opus, with album covers and lyrics) "
+                       "or videos (MP4, up to 4K, with optional compression). Paste links from Spotify, SoundCloud, Bandcamp and "
+                       "1000+ other sites, follow playlists, and play your music in the background.",
+    }
     if entry is None:
         apps.append({
             "id": ID,
-            "title": "Music Downloader",
+            "title": listing["title"],
             "packageName": pkg,
             "versionCode": code,
             "versionName": name,
             "category": "apps",
-            "genre": "Music downloader & player",
-            "mode": "Online",
-            "description": "Search YouTube and YouTube Music, listen, and download songs as MP3, M4A or Opus with album covers and "
-                           "lyrics. Paste links from Spotify, SoundCloud, Bandcamp and 1000+ other sites, follow playlists, "
-                           "and play your music in the background.",
+            "genre": listing["genre"],
+            "mode": listing["mode"],
+            "description": listing["description"],
             "apkUrl": f"{RAW}/{ID}.apk",
             "changelogUrl": f"{RAW}/changelogs/{ID}.json",
             "iconUrl": f"{RAW}/Icons/{ID}.png",
@@ -136,6 +142,7 @@ def main():
     else:
         entry["versionCode"] = code
         entry["versionName"] = name
+        entry.update(listing)  # this app's own listing text (name, genre, description)
     with open(apps_path, "w", encoding="utf-8") as f:
         f.write(json.dumps(apps, indent=2, ensure_ascii=False) + "\n")
 
@@ -161,9 +168,9 @@ def main():
             elif p != "apps.json":
                 sh("git", "checkout", "--", p, cwd=store)
         return
-    sh("git", "commit", "-m", f"Music Downloader {name}", cwd=store)
+    sh("git", "commit", "-m", f"Music/Video Downloader {name}", cwd=store)
     sh("git", "push", cwd=store)
-    print(f"Published Music Downloader {name} ({code})")
+    print(f"Published Music/Video Downloader {name} ({code})")
 
 
 if __name__ == "__main__":

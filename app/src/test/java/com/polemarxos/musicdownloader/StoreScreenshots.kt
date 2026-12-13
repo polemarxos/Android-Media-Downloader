@@ -126,12 +126,21 @@ class StoreScreenshots {
         shoot("home", 0) { }
     }
 
+    @Test fun a4_settings() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("settings", 0).edit().putBoolean("checkAppUpdates", false).putString("videoCompression", "medium").commit()
+        val vm = MainViewModel(app)
+        compose.setContent { AppTheme { com.polemarxos.musicdownloader.ui.SettingsSheet(vm) { } } }
+        compose.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("$dir/settings.png")
+    }
+
     @Test fun a3_downloads() {
         fun t(title: String, artist: String, art: Int) = Track("https://youtu.be/$title", title, artist, 230.0, "art:$art", KnownSong(artist, title))
         val items = listOf(
             DownloadItem("1", t("Midnight City", "M83", 8), status = DownloadStatus.Done, progress = 1f, detail = "Music/Music Downloader", fileUri = "content://1", fileName = "M83 - Midnight City.mp3"),
             DownloadItem("2", t("Electric Feel", "MGMT", 9), status = DownloadStatus.Done, progress = 1f, detail = "Music/Music Downloader", fileUri = "content://2", fileName = "MGMT - Electric Feel.mp3"),
-            DownloadItem("3", t("Breezeblocks", "alt-J", 0), status = DownloadStatus.Done, progress = 1f, detail = "Music/Music Downloader/Indie Mix", fileUri = "content://3"),
+            DownloadItem("3", t("Breezeblocks (Official Video)", "alt-J", 0), status = DownloadStatus.Done, progress = 1f, detail = "Movies/Music Downloader", fileUri = "content://3", video = true),
             DownloadItem("4", t("Get Lucky", "Daft Punk", 1), status = DownloadStatus.Done, progress = 1f, detail = "Music/Music Downloader", fileUri = "content://4"),
             DownloadItem("5", t("Feel It Still", "Portugal. The Man", 2), status = DownloadStatus.Running, progress = 1f, detail = "Finding album info & lyrics…"),
             DownloadItem("6", t("Take a Walk", "Passion Pit", 3), status = DownloadStatus.Running, progress = 0.64f, detail = "64% · 2.3MiB/s"),

@@ -290,14 +290,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Downloads several songs; ones already in the music folder or in the list are skipped. */
-    fun downloadMany(tracks: List<Track>) {
-        val active = Downloads.items.value.filter { it.status != DownloadStatus.Failed && it.status != DownloadStatus.Cancelled }
+    fun downloadMany(tracks: List<Track>, video: Boolean) {
+        val active = Downloads.items.value.filter { it.status != DownloadStatus.Failed && it.status != DownloadStatus.Cancelled && it.video == video }
             .map { it.track.url }.toSet()
-        val (skip, take) = tracks.partition { it.url in active || Library.findCopy(it) != null }
+        val (skip, take) = tracks.partition { it.url in active || (!video && Library.findCopy(it) != null) }
         val folder = linkContent?.takeIf { it.isCollection && showingLink }?.title
-        if (take.isNotEmpty()) Downloads.add(getApplication(), take, folder)
+        if (take.isNotEmpty()) Downloads.add(getApplication(), take, folder, video = video)
+        val what = if (video) "video" else "song"
         message = buildString {
-            append(if (take.size == 1) "Downloading 1 song" else "Downloading ${take.size} songs")
+            append(if (take.size == 1) "Downloading 1 $what" else "Downloading ${take.size} ${what}s")
             if (skip.isNotEmpty()) append(" · ${skip.size} already in your music, skipped")
         }
     }
@@ -311,13 +312,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Download icon: warns first when the song is already in the music folder or in the list. */
-    fun download(track: Track) {
+    /** Download button: [video] = null means "use the setting / ask". */
+    fun download(track: Track, video: Boolean) {
+        if (video) {
+            Downloads.add(getApplication(), listOf(track), video = true)
+            message = "Downloading the video"
+            return
+        }
         val inList = Downloads.items.value.lastOrNull {
             it.track.url == track.url && it.status != DownloadStatus.Failed && it.status != DownloadStatus.Cancelled
         }
         val copy = Library.findCopy(track)
         when {
-            inList != null && inList.status != DownloadStatus.Done ->
+            inList != null && inList.status != DownloadStatus.Done && !inList.video ->
                 message = "“${track.title}” is already downloading"
             copy != null -> duplicate = DuplicateQuestion(track, (if (copy.folder.isNotEmpty()) copy.folder + "/" else "") + copy.name)
             inList != null -> duplicate = DuplicateQuestion(track, inList.fileName ?: track.title)
@@ -334,7 +341,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Long videos may have chapters (albums, mixes): ask whether to split them into songs. */
     private fun downloadChecked(track: Track) {
         val d = track.durationSeconds
-        val mayHaveChapters = track.known == null && !track.url.startsWith("ytsearch") && (d == null || d >= 6 * 60)
+        val mayHaveChapters = settings.chapterMode != "never" &&
+            track.known == null && !track.url.startsWith("ytsearch") && (d == null || d >= 6 * 60)
         if (!mayHaveChapters) { Downloads.add(getApplication(), listOf(track)); return }
         val cached = Engine.cachedInfo(track.url)
         if (cached != null) { askOrDownload(track, cached.chapters); return }
@@ -347,8 +355,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun askOrDownload(track: Track, chapters: List<com.polemarxos.musicdownloader.engine.Chapter>) {
-        if (com.polemarxos.musicdownloader.engine.Chapters.worthSplitting(chapters)) chapterQuestion = ChapterQuestion(track, chapters)
-        else Downloads.add(getApplication(), listOf(track))
+        val worth = com.polemarxos.musicdownloader.engine.Chapters.worthSplitting(chapters)
+        when {
+            worth && settings.chapterMode == "split" -> {
+                Downloads.add(getApplication(), listOf(track), chapters = chapters)
+                message = "Downloading – it will be split into ${chapters.size} songs"
+            }
+            worth -> chapterQuestion = ChapterQuestion(track, chapters)
+            else -> Downloads.add(getApplication(), listOf(track))
+        }
     }
 
     fun answerChapters(split: Boolean) {
@@ -369,9 +384,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tapping a song plays it (tap again to pause). */
     fun play(track: Track) = Player.play(getApplication(), track)
 
-    /** Plays a downloaded song, then the next ones in the Downloads list. */
+    /** Plays a downloaded song, then the next ones in the Downloads list (videos open in the video player). */
     fun playDownload(d: DownloadItem) {
-        val list = Downloads.items.value.asReversed().filter { it.status == DownloadStatus.Done && it.fileUri != null }
+        if (d.video) {
+            val uri = d.fileUri ?: return
+            runCatching {
+                getApplication<Application>().startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), "video/*")
+                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure { message = "No app found to play videos" }
+            return
+        }
+        val list = Downloads.items.value.asReversed().filter { it.status == DownloadStatus.Done && it.fileUri != null && !it.video }
         val start = list.indexOfFirst { it.id == d.id }.coerceAtLeast(0)
         Player.playFiles(getApplication(), list.map { Uri.parse(it.fileUri) to it.track }, start)
     }
@@ -522,6 +547,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun changeFormat(f: String) {
         format = f; settings.format = f
     }
+
+    var audioQuality by mutableStateOf(settings.audioQuality); private set
+    var chapterMode by mutableStateOf(settings.chapterMode); private set
+    var videoMaxHeight by mutableStateOf(settings.videoMaxHeight); private set
+    var videoCompatible by mutableStateOf(settings.videoCompatible); private set
+    var videoCompression by mutableStateOf(settings.videoCompression); private set
+    var compressionCodec by mutableStateOf(settings.compressionCodec); private set
+    var downloadType by mutableStateOf(settings.downloadType); private set
+    var parallelDownloads by mutableStateOf(settings.parallelDownloads); private set
+
+    fun changeAudioQuality(v: String) { audioQuality = v; settings.audioQuality = v }
+    fun changeChapterMode(v: String) { chapterMode = v; settings.chapterMode = v }
+    fun changeVideoMaxHeight(v: Int) { videoMaxHeight = v; settings.videoMaxHeight = v }
+    fun changeVideoCompatible(v: Boolean) { videoCompatible = v; settings.videoCompatible = v }
+    fun changeVideoCompression(v: String) { videoCompression = v; settings.videoCompression = v }
+    fun changeCompressionCodec(v: String) { compressionCodec = v; settings.compressionCodec = v }
+    fun changeDownloadType(v: String) { downloadType = v; settings.downloadType = v }
+    fun changeParallelDownloads(v: Int) { parallelDownloads = v; settings.parallelDownloads = v }
 
     fun changeAlbumInfo(v: Boolean) { albumInfo = v; settings.albumInfo = v }
     fun changeLyrics(v: Boolean) { lyricsSetting = v; settings.lyrics = v }

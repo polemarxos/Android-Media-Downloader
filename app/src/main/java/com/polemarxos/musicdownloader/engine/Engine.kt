@@ -210,18 +210,23 @@ object Engine {
     /** Downloads one song as audio into [workDir]; returns the audio file(s). */
     suspend fun download(
         item: DownloadItem,
-        format: String,
+        settings: com.polemarxos.musicdownloader.Settings,
         workDir: File,
         progress: (Float, String) -> Unit,
     ): List<File> = withContext(Dispatchers.IO) {
         workDir.deleteRecursively()
         workDir.mkdirs()
         val req = YoutubeDLRequest(item.track.url)
-        req.addCommands(YtDlpArgs.build(item.track, format, workDir.absolutePath, split = !item.chapters.isNullOrEmpty()))
+        if (item.video) {
+            req.addCommands(YtDlpArgs.buildVideo(item.track, workDir.absolutePath, settings.videoMaxHeight.takeIf { it > 0 }, settings.videoCompatible))
+        } else {
+            req.addCommands(YtDlpArgs.build(item.track, settings.format, workDir.absolutePath,
+                split = !item.chapters.isNullOrEmpty(), quality = settings.audioQuality))
+        }
         run(req, item.id, progress)
-        val files = workDir.listFiles().orEmpty()
-            .filter { it.isFile && it.extension.lowercase() in YtDlpArgs.audioExtensions }
-        if (files.isEmpty()) throw RuntimeException("yt-dlp finished but no audio file was made")
+        val wanted = if (item.video) YtDlpArgs.videoExtensions else YtDlpArgs.audioExtensions
+        val files = workDir.listFiles().orEmpty().filter { it.isFile && it.extension.lowercase() in wanted }
+        if (files.isEmpty()) throw RuntimeException("yt-dlp finished but no ${if (item.video) "video" else "audio"} file was made")
         files
     }
 

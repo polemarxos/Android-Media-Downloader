@@ -85,8 +85,10 @@ fun PlayerBar(vm: MainViewModel) {
                     }
                 }
                 if (!s.local) {
-                    IconButton(onClick = { vm.download(track) }) {
-                        Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
+                    DownloadChoice(vm, { video -> vm.download(track, video) }) { click ->
+                        IconButton(onClick = click) {
+                            Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
                 IconButton(onClick = { Player.close() }) { Icon(Icons.Rounded.Close, "Close player") }

@@ -77,10 +77,12 @@ fun LinkHeader(vm: MainViewModel, c: LinkContent) {
         }
         if (c.tracks.size > 1) {
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.downloadMany(c.tracks) }) {
-                    Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Download all")
+                DownloadChoice(vm, { video -> vm.downloadMany(c.tracks, video) }) { click ->
+                    Button(onClick = click) {
+                        Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Download all")
+                    }
                 }
                 if (c.isCollection && !Followed.isFollowed(c.url)) {
                     OutlinedButton(onClick = { vm.followLink() }) {

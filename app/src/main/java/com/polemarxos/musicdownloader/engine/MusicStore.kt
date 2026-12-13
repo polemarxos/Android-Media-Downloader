@@ -29,6 +29,52 @@ object MusicStore {
 
     data class Saved(val uri: Uri, val name: String)
 
+    /** Where videos go: Movies/<folder> (or Download/<folder>/Videos). */
+    fun videoFolderLabel(sub: String?) =
+        (if (base == "Download") "${Environment.DIRECTORY_DOWNLOADS}/$folder/Videos" else "${Environment.DIRECTORY_MOVIES}/$folder") +
+            (sub?.let { "/" + Links.safeName(it) } ?: "")
+
+    fun saveVideo(context: Context, file: File, subFolder: String?): Saved {
+        val label = videoFolderLabel(subFolder)
+        if (Build.VERSION.SDK_INT < 29) {
+            @Suppress("DEPRECATION")
+            val dir = File(Environment.getExternalStorageDirectory(), label)
+            if (!dir.exists() && !dir.mkdirs()) throw RuntimeException("No permission to write to $label")
+            var target = File(dir, file.name)
+            var n = 1
+            while (target.exists()) target = File(dir, "${file.nameWithoutExtension} ($n).${file.extension}").also { n++ }
+            file.copyTo(target)
+            val latch = java.util.concurrent.CountDownLatch(1)
+            var scanned: Uri? = null
+            MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null) { _, uri -> scanned = uri; latch.countDown() }
+            latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            return Saved(scanned ?: Uri.fromFile(target), target.name)
+        }
+        val resolver = context.contentResolver
+        val collection = if (base == "Download") MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, if (file.extension.equals("webm", true)) "video/webm" else "video/mp4")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$label/")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values) ?: throw RuntimeException("Could not create the file in $label")
+        try {
+            resolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Throwable) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+        val name = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        } ?: file.name
+        return Saved(uri, name)
+    }
+
     fun save(context: Context, file: File, subFolder: String?): Saved {
         val sub = subFolder?.let { Links.safeName(it) }
         return if (Build.VERSION.SDK_INT >= 29) saveMediaStore(context, file, sub) else saveLegacy(context, file, sub)

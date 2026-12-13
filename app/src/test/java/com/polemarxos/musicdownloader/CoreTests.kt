@@ -434,3 +434,37 @@ class ChaptersTest {
         assertEquals(item.chapters, H.fromJson(H.toJson(listOf(item))).single().chapters)
     }
 }
+
+class VideoTest {
+    @Test fun videoArgs() {
+        val a = YtDlpArgs.buildVideo(Track("u", "T"), "/w", 1080, compatible = true)
+        assertEquals("res:1080,vcodec:h264,acodec:m4a", a[a.indexOf("-S") + 1])
+        assertTrue(a.containsAll(listOf("bv*+ba/b", "--merge-output-format", "mp4", "--embed-thumbnail")))
+        assertFalse(a.contains("-x"))
+        assertFalse(YtDlpArgs.buildVideo(Track("u", "T"), "/w", null, compatible = false).contains("-S"))
+        val k = YtDlpArgs.buildVideo(Track("u", "T", known = KnownSong("A", "B")), "/w", 720, true)
+        assertEquals("/w/A - B.%(ext)s", k[k.indexOf("-o") + 1])
+    }
+
+    @Test fun audioQuality() {
+        val a = YtDlpArgs.build(Track("u", "t"), "mp3", "/w", quality = "192K")
+        assertEquals("192K", a[a.indexOf("--audio-quality") + 1])
+        val b = YtDlpArgs.build(Track("u", "t"), "mp3", "/w", quality = "weird")
+        assertEquals("0", b[b.indexOf("--audio-quality") + 1])
+    }
+
+    @Test fun compressionArgs() {
+        val C = com.polemarxos.musicdownloader.engine.VideoCompressor
+        assertNull(C.args("in.mp4", "out.mp4", "off", false))
+        val h264 = C.args("in.mp4", "out.mp4", "medium", false)!!
+        assertTrue(h264.containsAll(listOf("libx264", "27", "0:V:0", "yuv420p", "+faststart")))
+        val h265 = C.args("in.mp4", "out.mp4", "strong", true)!!
+        assertTrue(h265.containsAll(listOf("libx265", "34", "hvc1")))
+    }
+
+    @Test fun historyKeepsVideoFlag() {
+        val H = com.polemarxos.musicdownloader.engine.History
+        val item = com.polemarxos.musicdownloader.engine.DownloadItem("1", Track("u", "T"), video = true)
+        assertTrue(H.fromJson(H.toJson(listOf(item))).single().video)
+    }
+}

@@ -1,6 +1,6 @@
 <img src="docs/icon.png" width="96" align="right" alt="">
 
-# Music Downloader for Android
+# Music/Video Downloader for Android
 
 A simple music downloader for Android, the little brother of [Music Downloader for Windows](https://github.com/polemarxos/Music-Downloader).
 

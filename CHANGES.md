@@ -1,5 +1,14 @@
 # Changes
 
+## 1.4.0
+- The app is now called Music/Video Downloader, with a new icon.
+- Download videos too: tap ⬇ and choose Music or Video. When you select several songs, there are Music and Video buttons. Videos are saved as MP4 in Movies/Music Downloader.
+- New Settings screen, organized in sections: Downloads, Music, Video, Playlists & search, Updates.
+- Music quality: choose the bitrate (best, 320, 256, 192, 128 or 96 kbps).
+- Video quality: choose the highest resolution (360p up to 4K) and whether videos must play on every device (H.264).
+- Video compression: Off, Light, Medium or Strong, with H.264 or the smaller H.265.
+- New settings: what the download button does (ask, always music, always video), how many downloads run at once, what to do with albums and mixes that have chapters (ask, always split, keep as one file), and clear the search history.
+
 ## 1.3.1
 - Slimmer search bar, without text inside.
 - Under the search bar you can now see which sites' links work: YouTube, YouTube Music, Spotify, SoundCloud, Bandcamp, Mixcloud, Audiomack, Vimeo, TikTok, Instagram, Facebook, X, Twitch, Dailymotion, Reddit, Bilibili, Archive.org and 1000+ more.

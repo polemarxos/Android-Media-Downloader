@@ -24,9 +24,9 @@ object Downloads {
         }
     }
 
-    fun add(context: Context, tracks: List<Track>, folder: String? = null, chapters: List<Chapter>? = null) {
+    fun add(context: Context, tracks: List<Track>, folder: String? = null, chapters: List<Chapter>? = null, video: Boolean = false) {
         if (tracks.isEmpty()) return
-        val new = tracks.map { DownloadItem(id = UUID.randomUUID().toString(), track = it, folder = folder, chapters = chapters) }
+        val new = tracks.map { DownloadItem(id = UUID.randomUUID().toString(), track = it, folder = folder, chapters = chapters, video = video) }
         _items.update { it + new }
         DownloadService.start(context)
     }
@@ -111,6 +111,7 @@ object Downloads {
                 listOfNotNull(pct?.let { "${it.toInt()}%" }, speed).joinToString(" · ").ifEmpty { null }
             }
             l.startsWith("[ExtractAudio]") -> "Converting…"
+            l.startsWith("[Merger]") -> "Joining video and sound…"
             l.startsWith("[SponsorBlock]") || l.startsWith("[ModifyChapters]") -> "Removing non-music parts…"
             l.startsWith("[ThumbnailsConvertor]") || l.startsWith("[EmbedThumbnail]") -> "Adding cover…"
             l.startsWith("[Metadata]") -> "Adding tags…"

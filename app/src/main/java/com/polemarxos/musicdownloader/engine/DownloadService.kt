@@ -37,7 +37,6 @@ class DownloadService : Service() {
         private const val CHANNEL = "downloads"
         private const val NOTIFY_PROGRESS = 1
         private const val NOTIFY_DONE = 2
-        private const val PARALLEL = 2
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
@@ -80,7 +79,7 @@ class DownloadService : Service() {
     private suspend fun runQueue() {
         while (Downloads.hasQueued()) {
             withContext(Dispatchers.IO) {
-                coroutineScope { repeat(PARALLEL) { launch { worker() } } }
+                coroutineScope { repeat(Settings(applicationContext).parallelDownloads) { launch { worker() } } }
             }
         }
         // Back on the main thread: nothing waits any more, so finish (start() is also handled on main → no race).
@@ -103,11 +102,15 @@ class DownloadService : Service() {
     private suspend fun process(item: DownloadItem, settings: Settings) {
             val work = File(cacheDir, "downloads/${item.id}")
             try {
-                val files = Engine.download(item, settings.format, work) { p, line ->
+                val files = Engine.download(item, settings, work) { p, line ->
                     val text = Downloads.describe(line)
                     Downloads.update(item.id) {
                         it.copy(progress = if (p >= 0) p / 100f else it.progress, detail = text ?: it.detail)
                     }
+                }
+                if (item.video) {
+                    saveVideo(item, files.first(), settings)
+                    return
                 }
                 val chapters = item.chapters
                 if (!chapters.isNullOrEmpty()) {
@@ -146,6 +149,23 @@ class DownloadService : Service() {
             } finally {
                 work.deleteRecursively()
             }
+    }
+
+    private fun saveVideo(item: DownloadItem, downloaded: File, settings: Settings) {
+        var file = downloaded
+        if (settings.videoCompression != "off") {
+            Downloads.update(item.id) { it.copy(detail = "Compressing the video (this can take a while)…") }
+            file = VideoCompressor.compress(applicationContext, file, settings.videoCompression, settings.compressionCodec)
+        }
+        Downloads.update(item.id) { it.copy(detail = "Saving…") }
+        val saved = MusicStore.saveVideo(applicationContext, file, item.folder)
+        Downloads.update(item.id) {
+            it.copy(
+                status = DownloadStatus.Done, progress = 1f, detail = MusicStore.videoFolderLabel(item.folder),
+                fileUri = saved.uri.toString(), fileName = saved.name,
+            )
+        }
+        doneCountA.incrementAndGet()
     }
 
     /** One video → one song per chapter, each trimmed, with its own album info, cover and lyrics. */

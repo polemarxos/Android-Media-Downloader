@@ -12,12 +12,16 @@ object YtDlpArgs {
     private fun literalFrom(value: String) =
         "#" + value.replace("%", "%%").replace(":", "\\:").trimEnd('\\')
 
-    fun build(track: Track, format: String, outputDir: String, split: Boolean = false): List<String> {
+    /** Audio bitrates offered in Settings ("0" = best variable bitrate). */
+    val audioQualities = listOf("0", "320K", "256K", "192K", "128K", "96K")
+
+    fun build(track: Track, format: String, outputDir: String, split: Boolean = false, quality: String = "0"): List<String> {
         val f = if (format in formats) format else "mp3"
+        val q = if (quality in audioQualities) quality else "0"
         val args = mutableListOf(
             "--no-playlist",
             "--no-mtime",
-            "-x", "--audio-format", f, "--audio-quality", "0",
+            "-x", "--audio-format", f, "--audio-quality", q,
             "--embed-metadata",
         )
         // Skip the talking / non-music parts of music videos when SponsorBlock knows them.
@@ -39,6 +43,23 @@ object YtDlpArgs {
         args += listOf("-o", "$outputDir/$name.%(ext)s")
         return args
     }
+
+    /**
+     * Video download: best video up to [maxHeight] (null = any) + best audio, merged into MP4.
+     * [compatible] prefers H.264/AAC, which every phone and TV plays.
+     */
+    fun buildVideo(track: Track, outputDir: String, maxHeight: Int?, compatible: Boolean): List<String> {
+        val sort = listOfNotNull(maxHeight?.let { "res:$it" }, if (compatible) "vcodec:h264" else null, if (compatible) "acodec:m4a" else null)
+        val args = mutableListOf("--no-playlist", "--no-mtime", "-f", "bv*+ba/b")
+        if (sort.isNotEmpty()) args += listOf("-S", sort.joinToString(","))
+        args += listOf("--merge-output-format", "mp4", "--embed-metadata", "--embed-thumbnail", "--convert-thumbnails", "jpg")
+        val known = track.known
+        val name = if (known != null) Links.safeName("${known.artist} - ${known.title}").replace("%", "%%") else "%(title).150B"
+        args += listOf("-o", "$outputDir/$name.%(ext)s")
+        return args
+    }
+
+    val videoExtensions = setOf("mp4", "mkv", "webm", "mov")
 
     val audioExtensions = setOf("mp3", "m4a", "opus", "ogg", "webm", "aac", "flac", "wav")
 

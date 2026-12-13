@@ -46,4 +46,6 @@ data class DownloadItem(
     val fileName: String? = null,
     /** Split the video into one song per chapter. */
     val chapters: List<Chapter>? = null,
+    /** Download the video (MP4) instead of the music. */
+    val video: Boolean = false,
 )

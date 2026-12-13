@@ -93,7 +93,7 @@ fun MainScreen(vm: MainViewModel, tab: MutableIntState) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(when (tab.intValue) { 0 -> "Music Downloader"; 1 -> "Downloads"; else -> "Playlists" }) },
+                title = { Text(when (tab.intValue) { 0 -> "Music/Video Downloader"; 1 -> "Downloads"; else -> "Playlists" }) },
                 actions = {
                     IconButton(onClick = { showSettings = true }) {
                         Icon(Icons.Rounded.Settings, contentDescription = "Settings")
@@ -236,7 +236,7 @@ private fun SearchTab(vm: MainViewModel) {
             vm.results.isEmpty() -> CenterMessage(
                 "Find a song",
 "Type above to search YouTube and YouTube Music. Tap a song to listen, ⬇ to download, long-press to pick several. " +
-                    "Links can also be shared straight to Music Downloader.",
+                    "Links can also be shared straight to this app.",
                 icon = true,
             )
             else -> ResultList(vm, vm.results)

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -113,12 +114,20 @@ fun ResultList(vm: MainViewModel, results: List<Track>) {
                     Text("${selected.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     IconButton(onClick = { selected = results.map { it.url }.toSet() }) { Icon(Icons.Rounded.SelectAll, "Select all") }
                     TextButton(onClick = {
-                        vm.downloadMany(results.filter { it.url in selected })
+                        vm.downloadMany(results.filter { it.url in selected }, video = false)
                         selected = emptySet()
                     }) {
-                        Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                        Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Download")
+                        Text("Music")
+                    }
+                    TextButton(onClick = {
+                        vm.downloadMany(results.filter { it.url in selected }, video = true)
+                        selected = emptySet()
+                    }) {
+                        Icon(Icons.Rounded.Movie, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Video")
                     }
                 }
             }
@@ -171,11 +180,11 @@ fun ResultList(vm: MainViewModel, results: List<Track>) {
                             selecting -> Unit
                             t.url in vm.checking || state == DownloadStatus.Queued || state == DownloadStatus.Running ->
                                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                            state == DownloadStatus.Done -> IconButton(onClick = { vm.download(t) }) {
-                                Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = MaterialTheme.colorScheme.primary)
-                            }
-                            else -> IconButton(onClick = { vm.download(t) }) {
-                                Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
+                            else -> DownloadChoice(vm, { video -> vm.download(t, video) }) { click ->
+                                IconButton(onClick = click) {
+                                    if (state == DownloadStatus.Done) Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = MaterialTheme.colorScheme.primary)
+                                    else Icon(Icons.Rounded.Download, "Download", tint = MaterialTheme.colorScheme.primary)
+                                }
                             }
                         }
                     }
@@ -283,7 +292,7 @@ fun DownloadsTab(vm: MainViewModel) {
                     onShare = {
                         d.fileUri?.let { uri ->
                             val send = android.content.Intent(android.content.Intent.ACTION_SEND)
-                                .setType("audio/*")
+                                .setType(if (d.video) "video/*" else "audio/*")
                                 .putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse(uri))
                                 .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             runCatching { context.startActivity(android.content.Intent.createChooser(send, "Share song")) }
@@ -371,8 +380,8 @@ private fun DownloadRow(
                     else LinearProgressIndicator(Modifier.fillMaxWidth())
                     Small(d.detail)
                 }
-                DownloadStatus.Queued -> Small("Waiting…")
-                DownloadStatus.Done -> Small("Saved · ${d.detail}")
+                DownloadStatus.Queued -> Small(if (d.video) "Video · waiting…" else "Waiting…")
+                DownloadStatus.Done -> Small((if (d.video) "Video · " else "") + "Saved · ${d.detail}")
                 DownloadStatus.Failed -> Text(
                     d.error ?: "Failed", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -395,7 +404,7 @@ private fun DownloadRow(
                         leadingIcon = { Icon(if (current && player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) },
                         onClick = { menu = false; if (current) Player.toggle() else onPlay() },
                     )
-                    DropdownMenuItem(text = { Text("Edit tags & lyrics") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                    if (!d.video) DropdownMenuItem(text = { Text("Edit tags & lyrics") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                         onClick = { menu = false; onEdit() })
                     DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) },
                         onClick = { menu = false; onShare() })

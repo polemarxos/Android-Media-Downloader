@@ -27,6 +27,7 @@ object History {
                 d.fileUri?.let { put("fileUri", it) }
                 d.fileName?.let { put("fileName", it) }
                 if (status == DownloadStatus.Done) put("detail", d.detail)
+                if (d.video) put("video", true)
                 d.chapters?.let { cs ->
                     put("chapters", JSONArray().apply {
                         cs.forEach { c -> put(JSONObject().put("start", c.start).put("end", c.end).put("title", c.title)) }
@@ -60,6 +61,7 @@ object History {
                 error = o.optStringOrNull("error"),
                 fileUri = o.optStringOrNull("fileUri"),
                 fileName = o.optStringOrNull("fileName"),
+                video = o.optBoolean("video", false),
                 chapters = o.optJSONArray("chapters")?.let { a ->
                     (0 until a.length()).mapNotNull { j ->
                         a.optJSONObject(j)?.let { c -> Chapter(c.getDouble("start"), c.getDouble("end"), c.getString("title")) }
