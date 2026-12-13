@@ -1,5 +1,9 @@
 # Changes
 
+## 1.6.0
+- New package name: com.polemarxos.mediadownloader (use this as the external downloader in ReVanced / Morphe).
+- If you had the previous version, the app asks you once to install the new app. Your settings, downloads list and followed playlists move along, and your songs and videos stay where they are. Afterwards it offers to remove the old copy.
+
 ## 1.5.4
 - Settings → About shows the app's package name with a copy button, so you can paste it as the external downloader in YouTube ReVanced, Morphe and similar apps. Videos you send from there open right in the app.
 - The About link points to the new GitHub page (Android-Media-Downloader).

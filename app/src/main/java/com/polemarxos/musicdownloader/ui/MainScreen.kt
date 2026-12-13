@@ -159,6 +159,7 @@ fun MainScreen(vm: MainViewModel, tab: MutableIntState) {
     if (showSettings) SettingsSheet(vm) { showSettings = false }
     ChaptersSheet(vm)
     UpdateDialog(vm)
+    MoveDialog(vm)
     DuplicateDialog(vm)
     DuplicatesFinder(vm)
     TagEditor(vm)

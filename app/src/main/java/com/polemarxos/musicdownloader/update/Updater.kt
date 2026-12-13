@@ -31,13 +31,14 @@ object Updater {
         private set
     val currentVersion: String get() = BuildConfig.VERSION_NAME
 
-    data class Update(val version: String, val notes: String, val apk: Versions.Asset, val pageUrl: String)
+    /** [moving] = the old-package copy installing the new app (same or newer version). */
+    data class Update(val version: String, val notes: String, val apk: Versions.Asset, val pageUrl: String, val moving: Boolean = false)
 
     /** The newer release, or null when this is the newest version. Throws on network errors. */
-    suspend fun check(): Update? = withContext(Dispatchers.IO) {
+    suspend fun check(legacy: Boolean = false): Update? = withContext(Dispatchers.IO) {
         for (repo in REPOS) {
             try {
-                return@withContext check(repo).also { REPO = repo }
+                return@withContext check(repo, legacy).also { REPO = repo }
             } catch (_: RepoMissing) {
             }
         }
@@ -46,7 +47,7 @@ object Updater {
 
     private class RepoMissing : RuntimeException()
 
-    private fun check(repo: String): Update? {
+    private fun check(repo: String, legacy: Boolean): Update? {
         val req = Request.Builder()
             .url("https://api.github.com/repos/$repo/releases/latest")
             .header("Accept", "application/vnd.github+json")
@@ -56,9 +57,11 @@ object Updater {
             if (resp.code == 404) throw RepoMissing() // no such repository (name) or no release yet
             if (!resp.isSuccessful) throw RuntimeException("GitHub answered ${resp.code}")
             val release = Versions.parseRelease(resp.body!!.string())
-            if (!Versions.isNewer(release.version, currentVersion)) return null
             val apk = Versions.pickApk(release.assets, Build.SUPPORTED_ABIS.toList()) ?: return null
-            return Update(release.version, Versions.shortNotes(release.notes), apk, release.pageUrl)
+            // The old-package copy moves to the new app as soon as the release has it, even at the same version.
+            val moving = legacy && apk.name.startsWith("MediaDownloader", ignoreCase = true)
+            if (!moving && !Versions.isNewer(release.version, currentVersion)) return null
+            return Update(release.version, Versions.shortNotes(release.notes), apk, release.pageUrl, moving)
         }
     }
 
@@ -104,7 +107,8 @@ object Updater {
             // Make sure it really is this app, in the expected version, before installing.
             @Suppress("DEPRECATION")
             val info = context.packageManager.getPackageArchiveInfo(part.absolutePath, 0)
-            if (info == null || info.packageName != context.packageName) {
+            val expected = if (update.moving) Migration.NEW_PACKAGE else context.packageName
+            if (info == null || info.packageName != expected) {
                 part.delete()
                 throw RuntimeException("The downloaded file is not a Media Downloader APK")
             }

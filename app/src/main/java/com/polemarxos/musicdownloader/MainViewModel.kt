@@ -148,9 +148,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val isLink get() = Links.isLink(query)
 
+    /** Moving to the new package name: which question to show (null = none). */
+    enum class MoveNotice { NewAppInstalled, RemoveOldApp }
+    var moveNotice by mutableStateOf<MoveNotice?>(null)
+    private val legacy = com.polemarxos.musicdownloader.update.Migration.isLegacy(app)
+
     init {
-        if (settings.checkAppUpdates) checkForUpdates(manual = false)
+        refreshMoveNotice()
+        // The old-package copy always looks for the new app; the new app as set in Settings.
+        if (moveNotice == null && (legacy || settings.checkAppUpdates)) checkForUpdates(manual = false)
     }
+
+    private fun refreshMoveNotice() {
+        val other = com.polemarxos.musicdownloader.update.Migration.otherCopy(getApplication())
+        moveNotice = when {
+            other == null -> null
+            legacy -> MoveNotice.NewAppInstalled
+            else -> MoveNotice.RemoveOldApp
+        }
+    }
+
+    /** Opens the new app (from the old copy). */
+    fun openNewApp() {
+        val ctx = getApplication<Application>()
+        com.polemarxos.musicdownloader.update.Migration.openIntent(ctx, com.polemarxos.musicdownloader.update.Migration.NEW_PACKAGE)
+            ?.let { ctx.startActivity(it) }
+    }
+
+    /** Asks Android to remove the old copy (the user confirms). */
+    fun removeOldCopy() {
+        val ctx = getApplication<Application>()
+        runCatching { ctx.startActivity(com.polemarxos.musicdownloader.update.Migration.uninstallIntent(com.polemarxos.musicdownloader.update.Migration.OLD_PACKAGE)) }
+            .onFailure { message = "Couldn't open the uninstall screen: remove the old Media Downloader in Android's app settings" }
+    }
+
+    fun dismissMoveNotice() { moveNotice = null }
 
 
     fun submit() {
@@ -716,13 +748,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             update = UpdateState.Checking
             update = try {
-                val u = Updater.check()
+                val u = Updater.check(legacy)
                 when {
                     u == null -> {
                         if (manual) message = "You have the newest version (${Updater.currentVersion})"
                         UpdateState.None
                     }
-                    !manual && u.version == settings.skippedVersion -> UpdateState.None
+                    !manual && !u.moving && u.version == settings.skippedVersion -> UpdateState.None
                     else -> UpdateState.Available(u)
                 }
             } catch (e: Throwable) {
@@ -767,6 +799,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Back from the "Install unknown apps" setting: install right away if it was allowed. */
     fun onResume() {
+        // Back from installing the new app or removing the old one.
+        if (moveNotice != null || com.polemarxos.musicdownloader.update.Migration.otherCopy(getApplication()) == null) refreshMoveNotice()
         if (waitingForInstallPermission && Updater.canInstall(getApplication())) {
             waitingForInstallPermission = false
             install()

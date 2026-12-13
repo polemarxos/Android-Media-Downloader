@@ -50,11 +50,25 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
-
-      - name: Collect APKs
         run: |
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
           mkdir dist
+          out=app/build/outputs/apk/release
+          # The app (com.polemarxos.mediadownloader)
+          cp "$out/app-universal-release.apk"   dist/MediaDownloader.apk
+          cp "$out/app-arm64-v8a-release.apk"   dist/MediaDownloader-arm64-v8a.apk
+          cp "$out/app-armeabi-v7a-release.apk" dist/MediaDownloader-armeabi-v7a.apk
+          cp "$out/app-x86_64-release.apk"      dist/MediaDownloader-x86_64.apk
+
+      - name: Build the bridge for phones on the old package name
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          # Versions up to 1.5.4 (com.polemarxos.musicdownloader) only install MusicDownloader-*.apk with their
+          # own package name: this build updates them, and then moves them to the new app.
+          ./gradlew --no-daemon assembleRelease -Plegacy
           out=app/build/outputs/apk/release
           cp "$out/app-universal-release.apk"   dist/MusicDownloader.apk
           cp "$out/app-arm64-v8a-release.apk"   dist/MusicDownloader-arm64-v8a.apk
@@ -101,11 +115,12 @@ jobs:
           cat >> notes.md <<'NOTES'
 
           ### Which file?
-          - **MusicDownloader-arm64-v8a.apk** – almost every phone from the last years (try this first)
-          - **MusicDownloader-armeabi-v7a.apk** – older 32-bit phones
-          - **MusicDownloader.apk** – works on every phone (bigger download)
-          - MusicDownloader-x86_64.apk – emulators / Chromebooks
+          - **MediaDownloader-arm64-v8a.apk** – almost every phone from the last years (try this first)
+          - **MediaDownloader-armeabi-v7a.apk** – older 32-bit phones
+          - **MediaDownloader.apk** – works on every phone (bigger download)
+          - MediaDownloader-x86_64.apk – emulators / Chromebooks
 
+          The MusicDownloader-*.apk files are only for phones with a version before 1.6.0 (they move to the new app by themselves).
           Once installed, the app finds and installs new versions by itself.
           NOTES
           sed -i 's/^          //' notes.md

@@ -49,10 +49,15 @@ object Versions {
      */
     fun pickApk(assets: List<Asset>, supportedAbis: List<String>): Asset? {
         val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
-        for (abi in supportedAbis) {
-            apks.firstOrNull { it.name.equals("MusicDownloader-$abi.apk", ignoreCase = true) }?.let { return it }
+        // MediaDownloader-*.apk = the app (from 1.6.0); MusicDownloader-*.apk = the old package name (older releases,
+        // and from 1.6.0 the bridge for phones on old versions, which only look for those names).
+        for (prefix in listOf("MediaDownloader", "MusicDownloader")) {
+            for (abi in supportedAbis) {
+                apks.firstOrNull { it.name.equals("$prefix-$abi.apk", ignoreCase = true) }?.let { return it }
+            }
+            apks.firstOrNull { it.name.equals("$prefix.apk", ignoreCase = true) }?.let { return it }
         }
-        return apks.firstOrNull { it.name.equals("MusicDownloader.apk", ignoreCase = true) } ?: apks.firstOrNull()
+        return apks.firstOrNull()
     }
 
     /** Release text without the "Which file?" footer, for the update dialog. */

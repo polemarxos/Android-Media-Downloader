@@ -20,6 +20,8 @@ class App : Application() {
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
+        // New package name: take over the old app's settings and lists before anything reads them.
+        runCatching { com.polemarxos.musicdownloader.update.Migration.importFromOld(this) }
         val startSettings = Settings(this)
         com.polemarxos.musicdownloader.engine.MusicStore.base = startSettings.baseFolder
         com.polemarxos.musicdownloader.engine.MusicStore.folder = startSettings.folderName

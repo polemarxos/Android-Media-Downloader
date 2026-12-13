@@ -61,13 +61,21 @@ fun UpdateDialog(vm: MainViewModel) {
     }
     AlertDialog(
         onDismissRequest = { if (s !is UpdateState.Downloading) vm.dismissUpdate() },
-        title = { Text("Update available: ${update.version}") },
+        title = { Text(if (update.moving) "Media Downloader has moved" else "Update available: ${update.version}") },
         text = {
             Column {
-                Text("You have ${Updater.currentVersion}.", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
-                Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    Text(update.notes.replace(Regex("(?m)^#+\\s*"), "").replace("**", ""))
+                if (update.moving) {
+                    Text(
+                        "Media Downloader is now a new app on your phone. Install it once – your settings, downloads list " +
+                            "and followed playlists come along, and your songs and videos stay where they are. " +
+                            "Afterwards you can remove this old copy.",
+                    )
+                } else {
+                    Text("You have ${Updater.currentVersion}.", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                        Text(update.notes.replace(Regex("(?m)^#+\\s*"), "").replace("**", ""))
+                    }
                 }
                 when (s) {
                     is UpdateState.Downloading -> {
@@ -95,7 +103,7 @@ fun UpdateDialog(vm: MainViewModel) {
         },
         confirmButton = {
             when (s) {
-                is UpdateState.Available -> TextButton(onClick = { vm.startUpdate() }) { Text("Update") }
+                is UpdateState.Available -> TextButton(onClick = { vm.startUpdate() }) { Text(if (update.moving) "Install new app" else "Update") }
                 is UpdateState.Failed -> TextButton(onClick = { vm.startUpdate() }) { Text("Try again") }
                 is UpdateState.Ready -> TextButton(onClick = { vm.install() }) { Text("Install") }
                 else -> Unit
@@ -103,9 +111,35 @@ fun UpdateDialog(vm: MainViewModel) {
         },
         dismissButton = {
             Row {
-                if (s is UpdateState.Available) TextButton(onClick = { vm.skipUpdate() }) { Text("Skip") }
+                if (s is UpdateState.Available && !update.moving) TextButton(onClick = { vm.skipUpdate() }) { Text("Skip") }
                 TextButton(onClick = { vm.dismissUpdate() }) { Text(if (s is UpdateState.Downloading) "Cancel" else "Later") }
             }
         },
     )
+}
+
+/** Moving to the new package name: open the new app (old copy) or remove the old copy (new app). */
+@Composable
+fun MoveDialog(vm: MainViewModel) {
+    val notice = vm.moveNotice ?: return
+    when (notice) {
+        MainViewModel.MoveNotice.NewAppInstalled -> AlertDialog(
+            onDismissRequest = { vm.dismissMoveNotice() },
+            title = { Text("The new Media Downloader is installed") },
+            text = { Text("This is the old copy. Use the new app from now on – your settings and lists are already there. You can remove this one.") },
+            confirmButton = { TextButton(onClick = { vm.openNewApp() }) { Text("Open new app") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { vm.removeOldCopy() }) { Text("Remove this one") }
+                }
+            },
+        )
+        MainViewModel.MoveNotice.RemoveOldApp -> AlertDialog(
+            onDismissRequest = { vm.dismissMoveNotice() },
+            title = { Text("Remove the old copy?") },
+            text = { Text("Media Downloader moved to this new app and brought your settings and lists along. The old copy is still installed – remove it so you don't have two icons. Your songs and videos stay.") },
+            confirmButton = { TextButton(onClick = { vm.removeOldCopy() }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { vm.dismissMoveNotice() }) { Text("Later") } },
+        )
+    }
 }

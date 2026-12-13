@@ -154,6 +154,19 @@ class LayoutCheck {
         shot("08b-folder", screen = true)
     }
 
+    @Test fun b09b_move() {
+        Player.showPreview(Player.State())
+        val v = vm()
+        val u = Updater.Update("1.6.0", "notes", Versions.Asset("MediaDownloader-arm64-v8a.apk", "https://x", 70L shl 20), "https://x", moving = true)
+        v.showPreviewDialogs(upd = UpdateState.Available(u))
+        show(v, 0); shot("09b-moving", screen = true)
+        v.showPreviewDialogs(upd = UpdateState.None)
+        v.moveNotice = MainViewModel.MoveNotice.RemoveOldApp
+        shot("09c-remove-old", screen = true)
+        v.moveNotice = MainViewModel.MoveNotice.NewAppInstalled
+        shot("09d-new-installed", screen = true)
+    }
+
     @Test fun b09_dialogs() {
         Player.showPreview(Player.State())
         val v = vm()

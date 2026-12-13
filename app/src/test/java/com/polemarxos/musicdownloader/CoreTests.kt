@@ -510,3 +510,16 @@ class LinkThumbTest {
         assertEquals("https://i1.sndcdn.com/x.jpg", c.tracks[0].thumbnail)
     }
 }
+
+class MoveTest {
+    private fun a(n: String) = com.polemarxos.musicdownloader.update.Versions.Asset(n, "https://x/$n", 1)
+    @Test fun newAppFilesFirst() {
+        val assets = listOf(a("MusicDownloader.apk"), a("MusicDownloader-arm64-v8a.apk"), a("MediaDownloader.apk"), a("MediaDownloader-arm64-v8a.apk"))
+        assertEquals("MediaDownloader-arm64-v8a.apk", com.polemarxos.musicdownloader.update.Versions.pickApk(assets, listOf("arm64-v8a"))!!.name)
+        assertEquals("MediaDownloader.apk", com.polemarxos.musicdownloader.update.Versions.pickApk(assets, listOf("x86"))!!.name)
+    }
+    @Test fun olderReleasesStillWork() {
+        val assets = listOf(a("MusicDownloader.apk"), a("MusicDownloader-arm64-v8a.apk"))
+        assertEquals("MusicDownloader-arm64-v8a.apk", com.polemarxos.musicdownloader.update.Versions.pickApk(assets, listOf("arm64-v8a"))!!.name)
+    }
+}

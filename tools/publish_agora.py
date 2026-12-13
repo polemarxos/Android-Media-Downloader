@@ -60,8 +60,8 @@ def main():
 
     name, code = app_version()
     pkg, apk_code, apk_name = apk_info(a.apk)
-    if (pkg, apk_code, apk_name) != ("com.polemarxos.musicdownloader", code, name):
-        sys.exit(f"APK is {pkg} {apk_name} ({apk_code}), expected com.polemarxos.musicdownloader {name} ({code})")
+    if (pkg, apk_code, apk_name) != ("com.polemarxos.mediadownloader", code, name):
+        sys.exit(f"APK is {pkg} {apk_name} ({apk_code}), expected com.polemarxos.mediadownloader {name} ({code})")
     if os.path.getsize(a.apk) >= MAX_APK:
         sys.exit(f"APK is {os.path.getsize(a.apk) // 1048576} MB – the store allows less than 100 MB")
     if sh("git", "status", "--porcelain", cwd=HERE):
@@ -79,8 +79,9 @@ def main():
     if entry is not None:
         if code != entry["versionCode"] + 1:
             sys.exit(f"versionCode must go up by exactly 1: store has {entry['versionCode']}, app has {code}")
-        if entry["packageName"] != pkg:
-            sys.exit("package name changed – never allowed")
+        moved = (entry["packageName"], pkg) == ("com.polemarxos.musicdownloader", "com.polemarxos.mediadownloader")
+        if entry["packageName"] != pkg and not moved:
+            sys.exit("package name changed – never allowed (only the one move to com.polemarxos.mediadownloader in 1.6.0)")
 
     # Files
     shutil.copyfile(a.apk, os.path.join(store, f"{ID}.apk"))

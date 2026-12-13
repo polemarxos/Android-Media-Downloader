@@ -6,17 +6,19 @@ plugins {
 
 // The app version. Bump it (and add a section to CHANGES.md) for every release:
 // a push to main with a version that has no GitHub release yet publishes one.
-val appVersion = "1.5.4"
+val appVersion = "1.6.0"
 
 // Goes up by exactly 1 with every release (the Agora store requires it). 1.3.0 was 10300.
-val appVersionCode = 10308
+val appVersionCode = 10309
 
 android {
     namespace = "com.polemarxos.musicdownloader"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.polemarxos.musicdownloader"
+        // From 1.6.0 the app is com.polemarxos.mediadownloader. `-Plegacy` builds the same app with the old package
+        // name: released as MusicDownloader-*.apk, it moves phones on old versions to the new app (see Migration.kt).
+        applicationId = if (project.hasProperty("legacy")) "com.polemarxos.musicdownloader" else "com.polemarxos.mediadownloader"
         minSdk = 24
         targetSdk = 35
         versionCode = appVersionCode

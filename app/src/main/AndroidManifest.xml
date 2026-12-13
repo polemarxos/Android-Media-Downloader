@@ -21,6 +21,15 @@
         android:maxSdkVersion="28"
         tools:ignore="ScopedStorage" />
 
+    <!-- Removing the old copy (com.polemarxos.musicdownloader) after moving to the new package name. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <!-- The old and the new copy of the app must see each other to hand over the settings. -->
+    <queries>
+        <package android:name="com.polemarxos.musicdownloader" />
+        <package android:name="com.polemarxos.mediadownloader" />
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="true"
@@ -63,6 +72,12 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- Hands settings and lists to the other copy of the app (same signing key only). -->
+        <provider
+            android:name=".update.MigrationProvider"
+            android:authorities="${applicationId}.migrate"
+            android:exported="true" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
