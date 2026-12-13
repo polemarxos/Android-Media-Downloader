@@ -272,7 +272,8 @@ private fun SearchTab(vm: MainViewModel) {
                     "Links can also be shared straight to this app.",
                 icon = true,
             )
-            else -> ResultList(vm, vm.results, isVideo = if (vm.showingLink) null else ({ !vm.isSong(it) }), labels = vm.searchFilter == "all")
+            else -> ResultList(vm, vm.results, isVideo = if (vm.showingLink) ({ vm.isVideoTrack(it) }) else ({ !vm.isSong(it) }),
+                labels = !vm.showingLink && vm.searchFilter == "all")
         }
     }
 }

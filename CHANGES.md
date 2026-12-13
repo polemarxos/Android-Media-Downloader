@@ -1,5 +1,10 @@
 # Changes
 
+## 1.5.4
+- Settings → About shows the app's package name with a copy button, so you can paste it as the external downloader in YouTube ReVanced, Morphe and similar apps. Videos you send from there open right in the app.
+- The About link points to the new GitHub page (Android-Media-Downloader).
+- A pasted video link now says "Video" (not "Song · 1 song") and shows the video's picture as a wide thumbnail; playlists of videos say "N videos".
+
 ## 1.5.3
 - Updates keep working if the app's GitHub page gets a new name ("Android-Media-Downloader").
 

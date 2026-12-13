@@ -1,5 +1,8 @@
 package com.polemarxos.musicdownloader.ui
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.selection.selectable
 import com.polemarxos.musicdownloader.engine.Links
@@ -223,6 +226,7 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                             SettingRow(Icons.Rounded.Info, "Media Downloader ${Updater.currentVersion}", "github.com/${Updater.REPO}") {
                                 uri.openUri("https://github.com/${Updater.REPO}")
                             }
+                            PackageNameRow()
                             SettingRow(Icons.AutoMirrored.Rounded.QueueMusic, "Only download what you have the right to download", null) { }
                         }
                     }
@@ -231,6 +235,28 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
         }
     }
     if (folderDialog) FolderDialog(vm) { folderDialog = false }
+}
+
+/**
+ * The package name with a copy button, for apps that send videos to an "external downloader"
+ * (YouTube ReVanced, Morphe, …): they share the link to this package, which opens it here.
+ */
+@Composable
+private fun PackageNameRow() {
+    val context = LocalContext.current
+    val pkg = context.packageName
+    val copy = {
+        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Package name", pkg))
+        // Android 13+ shows its own "Copied" message.
+        if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, "Copied $pkg", android.widget.Toast.LENGTH_SHORT).show()
+    }
+    SettingRow(
+        Icons.Rounded.Android, "Package name",
+        "$pkg\nPaste it as the external downloader in YouTube ReVanced, Morphe and similar apps",
+        trailing = { IconButton(onClick = copy) { Icon(Icons.Rounded.ContentCopy, "Copy package name") } },
+        onClick = copy,
+    )
 }
 
 @Composable

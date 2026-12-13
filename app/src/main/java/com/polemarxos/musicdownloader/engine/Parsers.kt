@@ -38,6 +38,12 @@ object Parsers {
     }
 
     private fun bestThumbnail(e: JSONObject): String? {
+        // YouTube: the biggest picture ("maxresdefault") is missing for many videos; hqdefault always exists.
+        val id = e.optString("id")
+        val yt = e.optString("extractor_key").equals("Youtube", true) || e.optString("ie_key").equals("Youtube", true)
+        if (yt && Regex("""[\w-]{11}""").matches(id) && e.optString("thumbnail").contains("maxresdefault")) {
+            return "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+        }
         e.optString("thumbnail").takeIf { it.startsWith("http") }?.let { return it }
         val arr: JSONArray = e.optJSONArray("thumbnails") ?: return null
         var best: String? = null

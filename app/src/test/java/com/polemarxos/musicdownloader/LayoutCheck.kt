@@ -9,6 +9,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -94,6 +95,14 @@ class LayoutCheck {
         shot("03-results-selection")
     }
 
+    @Test fun b04b_videoLink() {
+        Player.showPreview(Player.State())
+        val t = Track("https://www.youtube.com/watch?v=2dPu30bg8vE", "SPACE KING 6 - Boy Hunt", "Flashgitz", 1753.0)
+        val link = LinkContent(t.title, listOf(t), false, "https://youtu.be/2dPu30bg8vE")
+        val v = vm(); v.showPreview(link.url, listOf(t), link)
+        show(v, 0); shot("04b-video-link")
+    }
+
     @Test fun b04_link() {
         Player.showPreview(Player.State(track = results[1], local = true, playing = false, positionMs = 1000, durationMs = 200_000, hasNext = true, hasPrevious = true))
         val link = LinkContent("My Very Long Spotify Playlist Name For The Summer Of Twenty Twenty Six", results, true,
@@ -129,6 +138,14 @@ class LayoutCheck {
         val v = vm()
         compose.setContent { AppTheme { SettingsSheet(v) { } } }
         shot("08-settings", screen = true)
+    }
+
+    @Test fun b08c_about() {
+        val v = vm()
+        compose.setContent { AppTheme { SettingsSheet(v) { } } }
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+            .performScrollToNode(androidx.compose.ui.test.hasText("Package name"))
+        shot("08c-about", screen = true)
     }
 
     @Test fun b08b_folder() {

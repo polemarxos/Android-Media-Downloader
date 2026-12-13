@@ -498,3 +498,15 @@ class WatchTest {
         assertEquals("https://v/both", one.videoUrl)
     }
 }
+
+class LinkThumbTest {
+    @Test fun youtubeUsesHqDefault() {
+        val c = Parsers.parseYtDlpJson("""{"id":"2dPu30bg8vE","title":"SPACE KING 6","extractor_key":"Youtube","webpage_url":"https://www.youtube.com/watch?v=2dPu30bg8vE","thumbnail":"https://i.ytimg.com/vi_webp/2dPu30bg8vE/maxresdefault.webp","duration":1753}""")
+        assertEquals(false, c.isCollection)
+        assertEquals("https://i.ytimg.com/vi/2dPu30bg8vE/hqdefault.jpg", c.tracks[0].thumbnail)
+    }
+    @Test fun otherSitesKeepTheirThumbnail() {
+        val c = Parsers.parseYtDlpJson("""{"id":"123","title":"T","extractor_key":"Soundcloud","webpage_url":"https://soundcloud.com/a/b","thumbnail":"https://i1.sndcdn.com/x.jpg"}""")
+        assertEquals("https://i1.sndcdn.com/x.jpg", c.tracks[0].thumbnail)
+    }
+}

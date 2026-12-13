@@ -58,19 +58,29 @@ import com.polemarxos.musicdownloader.engine.Links
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LinkHeader(vm: MainViewModel, c: LinkContent) {
-    val kind = when (Links.spotify(c.url)?.first) {
+    val spotify = Links.spotify(c.url)?.first
+    val videos = spotify == null && c.tracks.isNotEmpty() && c.tracks.all { vm.isVideoTrack(it) }
+    val kind = when (spotify) {
         "playlist" -> "Spotify playlist"
         "album" -> "Spotify album"
         "track" -> "Spotify song"
-        else -> if (c.isCollection) "Playlist" else "Song"
+        else -> when {
+            c.isCollection -> "Playlist"
+            videos -> "Video"
+            else -> "Song"
+        }
+    }
+    val count = when {
+        !c.isCollection && c.tracks.size <= 1 -> null // one song or video: the list below says it all
+        videos -> if (c.tracks.size == 1) "1 video" else "${c.tracks.size} videos"
+        else -> if (c.tracks.size == 1) "1 song" else "${c.tracks.size} songs"
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(c.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "$kind · " + (if (c.tracks.size == 1) "1 song" else "${c.tracks.size} songs") +
-                        if (Links.isSpotify(c.url)) " · played from YouTube" else "",
+                    listOfNotNull(kind, count, "played from YouTube".takeIf { Links.isSpotify(c.url) }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

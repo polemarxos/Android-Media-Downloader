@@ -27,7 +27,7 @@ object Updater {
     val REPOS = listOf("polemarxos/Android-Media-Downloader", "polemarxos/Android-Music-Downloader")
 
     /** The name that answered last (for the About link). */
-    @Volatile var REPO: String = REPOS.last()
+    @Volatile var REPO: String = REPOS.first()
         private set
     val currentVersion: String get() = BuildConfig.VERSION_NAME
 
