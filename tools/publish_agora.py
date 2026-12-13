@@ -141,6 +141,7 @@ def main():
             "images": [f"{RAW}/Images/{ID}/{i}.jpg" for i in (1, 2, 3)],
         })
     else:
+        entry["packageName"] = pkg  # same, or the one move checked above
         entry["versionCode"] = code
         entry["versionName"] = name
         entry.update(listing)  # this app's own listing text (name, genre, description)
