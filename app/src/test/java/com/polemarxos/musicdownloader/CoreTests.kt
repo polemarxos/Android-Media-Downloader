@@ -537,26 +537,57 @@ class QuickLookupTest {
 }
 
 class DirectTest {
+    private val sample = """
+    'mweb': {
+        'INNERTUBE_CONTEXT': {
+            'client': {
+                'clientName': 'MWEB',
+                'clientVersion': '2.20260708.05.00',
+            },
+        },
+        'INNERTUBE_CONTEXT_CLIENT_NAME': 2,
+        'REQUIRE_JS_PLAYER': True,
+    },
+    'visionos': {
+        'INNERTUBE_CONTEXT': {
+            'client': {
+                'clientName': 'VISIONOS',
+                'clientVersion': '1.02',
+                'deviceMake': 'Apple',
+                'deviceModel': 'RealityDevice17,1',
+                'userAgent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+                'osName': 'visionOS',
+                'osVersion': '26.5.23O471',
+            },
+        },
+        'INNERTUBE_CONTEXT_CLIENT_NAME': 101,
+        'REQUIRE_JS_PLAYER': False,
+    },
+"""
+
     @Test fun readsClientFromYtDlpSource() {
-        val src = """
-            'android_vr': {
-                'INNERTUBE_CONTEXT': {
-                    'client': {
-                        'clientName': 'ANDROID_VR',
-                        'clientVersion': '1.71.26',
-                        'deviceMake': 'Oculus',
-                        'deviceModel': 'Quest 3',
-                        'androidSdkVersion': 32,
-                        'userAgent': 'com.google.android.apps.youtube.vr.oculus/1.71.26 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
-                        'osName': 'Android',
-                        'osVersion': '12L',
-                    },
-                },
-        """
-        val c = com.polemarxos.musicdownloader.engine.YtDirect.parseClient(src)!!
-        assertEquals("1.71.26", c.version)
-        assertTrue(c.userAgent.contains("1.71.26"))
-        assertEquals(32, c.sdk)
+        val d = com.polemarxos.musicdownloader.engine.YtDirect
+        val c = d.parseClient(sample, "visionos")!!
+        assertEquals("1.02", c.version)
+        assertEquals(101, c.nameId)
+        assertEquals("VISIONOS", c.fields["clientName"])
+        assertEquals("RealityDevice17,1", c.fields["deviceModel"])
+        assertTrue(c.userAgent.startsWith("Mozilla/5.0 (Macintosh"))
+        assertNull("needs the player code", d.parseClient(sample, "mweb"))
+        assertNull(d.parseClient(sample, "nope"))
+        assertEquals(listOf("visionos"), d.jslessClients("    _DEFAULT_JSLESS_CLIENTS = ('visionos',)\n"))
+        assertEquals(listOf("a", "b_c"), d.jslessClients("_DEFAULT_JSLESS_CLIENTS = ('a', 'b_c')"))
+    }
+
+    /** With YTDLP_DIR=<yt-dlp source folder>: checks the parser against the real, current yt-dlp. */
+    @Test fun realYtDlpSource() {
+        val dir = System.getenv("YTDLP_DIR") ?: return
+        val d = com.polemarxos.musicdownloader.engine.YtDirect
+        val names = d.jslessClients(java.io.File(dir, "extractor/youtube/_video.py").readText())
+        assertTrue(names.isNotEmpty())
+        val src = java.io.File(dir, "extractor/youtube/_base.py").readText()
+        for (n in names) assertNotNull(n, d.parseClient(src, n))
+        println("jsless clients: $names -> ${names.map { d.parseClient(src, it) }}")
     }
 
     @Test fun videoIds() {
@@ -583,5 +614,30 @@ class DirectTest {
         assertEquals(200.0, p.durationSeconds!!, 0.1)
         assertEquals("UA", p.headers["User-Agent"])
         assertNull(com.polemarxos.musicdownloader.engine.YtDirect.parsePlayer("""{"playabilityStatus":{"status":"LOGIN_REQUIRED"}}""", "UA"))
+    }
+}
+
+/** With LIVE_YT=1: the app's own instant look-up against real YouTube (not run in CI). */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [30])
+class LiveDirectTest {
+    @Test fun instantLookUp() {
+        if (System.getenv("LIVE_YT") == null) return
+        val d = com.polemarxos.musicdownloader.engine.YtDirect
+        for (id in listOf("dQw4w9WgXcQ")) {
+            val t0 = System.nanoTime()
+            val p = d.player(id)
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            assertNotNull("no answer for $id", p)
+            val a = p!!.audio()!!
+            val v = p.video()!!
+            println("LIVE $id in $ms ms: '${p.title}' audio=${a.mime.take(30)} video=${v.height}p ${v.mime.take(30)}")
+            // the links must really give media
+            val r = okhttp3.Request.Builder().url(a.url).header("User-Agent", p.headers["User-Agent"]!!).header("Range", "bytes=0-99999").build()
+            com.polemarxos.musicdownloader.engine.Engine.http.newCall(r).execute().use { resp ->
+                println("LIVE audio link: HTTP ${resp.code}, ${resp.body!!.bytes().size} bytes")
+                assertTrue(resp.code == 206 || resp.code == 200)
+            }
+        }
     }
 }

@@ -141,7 +141,6 @@ object Engine {
      * direct links – no web page, no player code to download and no signature puzzle to solve (that is where
      * most of the waiting went). If it doesn't work, the full way is used ([lookup]).
      */
-    private const val QUICK = "youtube:player_client=android_vr;player_skip=webpage,configs;skip=dash,hls,translated_subs"
     private const val FULL = "youtube:skip=dash,hls,translated_subs"
 
     /** Runs a play look-up: the quick way first (YouTube only), the full way if that fails or gives nothing. */
@@ -153,18 +152,8 @@ object Engine {
             addOption("--no-warnings")
             addOption("--extractor-args", args)
         }
-        if ((Links.isYouTube(url) || url.startsWith("ytsearch")) && url !in fullLookup) {
-            try {
-                val out = run(request(QUICK), "$id-quick-${System.nanoTime()}")
-                val v = parse(out)
-                if (ok(v)) return out to v
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Log.w("Engine", "quick look-up failed for $url: ${e.message}")
-            }
-            fullLookup += url
-        }
+        // (Until 1.6.3 a "quick" yt-dlp run with the VR client came first. YouTube now refuses that client,
+        // so it only cost a second Python start. The instant way is YtDirect; this is the fallback.)
         val out = run(request(FULL), "$id-${System.nanoTime()}")
         return out to parse(out)
     }

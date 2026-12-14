@@ -1,5 +1,8 @@
 # Changes
 
+## 1.6.4
+- Fixed: songs and videos took about 8 seconds to start. YouTube had stopped answering the quick request of 1.6.3, so every tap fell back to the slow engine – twice. The app now asks YouTube the way that works today (about 0.2 s), and keeps following the download engine's knowledge when YouTube changes again.
+
 ## 1.6.3
 - Songs and videos now start almost instantly: the app asks YouTube for the stream directly (one quick request) instead of starting the download engine, which needed several seconds every time. The engine is still used when that doesn't work, and for downloads.
 - Chapters of long videos are added a moment after playing starts.

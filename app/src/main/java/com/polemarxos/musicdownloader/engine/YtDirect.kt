@@ -10,63 +10,86 @@ import java.io.File
 import java.util.zip.ZipFile
 
 /**
- * Instant playing: asks YouTube for the stream links directly (one HTTPS request, well under a second)
- * instead of starting yt-dlp, which on a phone is a whole Python program and needs several seconds just
- * to start. Uses YouTube's VR app client, whose links work without signatures or player code – the same
- * client yt-dlp itself uses. Its version numbers are read from the installed yt-dlp, so they stay current
- * when the engine updates. If anything here fails, the caller falls back to yt-dlp.
+ * Instant playing: asks YouTube for the stream links directly (one HTTPS request, about 0.2 s) instead of
+ * starting yt-dlp, which on a phone is a whole Python program and needs several seconds every time.
+ *
+ * YouTube now wants a special token ("PO token") or its player code solved for most of its apps. yt-dlp keeps
+ * a list of the apps ("clients") that need neither (`_DEFAULT_JSLESS_CLIENTS`, in Dec 2026: visionOS). The app
+ * reads that list and the clients' details from the installed yt-dlp, so when YouTube changes things and
+ * yt-dlp updates, this follows. If anything here fails, the caller falls back to yt-dlp itself.
  */
 object YtDirect {
-    data class Client(
-        val version: String, val userAgent: String, val sdk: Int,
-        val osVersion: String, val make: String, val model: String,
+    /** One of YouTube's apps: the fields of its "client" object, its number and its user agent. */
+    data class Client(val key: String, val fields: Map<String, Any>, val nameId: Int) {
+        val version get() = fields["clientVersion"]?.toString().orEmpty()
+        val userAgent get() = fields["userAgent"]?.toString()
+            ?: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+    }
+
+    /** yt-dlp 2026.12.12's visionOS client (tested: direct links, no token, no player code). */
+    private val DEFAULT = listOf(
+        Client(
+            "visionos",
+            mapOf(
+                "clientName" to "VISIONOS",
+                "clientVersion" to "1.02",
+                "deviceMake" to "Apple",
+                "deviceModel" to "RealityDevice17,1",
+                "userAgent" to "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                "osName" to "visionOS",
+                "osVersion" to "26.5.23O471",
+            ),
+            101,
+        ),
     )
 
-    /** Values from yt-dlp (2025); replaced by the ones in the installed yt-dlp when they can be read. */
-    private val DEFAULT = Client(
-        version = "1.65.10",
-        userAgent = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-        sdk = 32, osVersion = "12L", make = "Oculus", model = "Quest 3",
-    )
+    @Volatile private var clients: List<Client> = DEFAULT
 
-    @Volatile private var client: Client = DEFAULT
-
-    /** Reads the VR client's current values from yt-dlp's own source (call after the engine is ready or updated). */
+    /** Reads the current clients from the installed yt-dlp (after the engine starts or updates). */
     fun refresh(context: Context) {
-        runCatching { readClient(context) }
-            .onSuccess { if (it != null) client = it }
+        runCatching { readClients(context) }
+            .onSuccess { if (!it.isNullOrEmpty()) clients = it }
             .onFailure { Log.w("YtDirect", "using built-in client values: ${it.message}") }
     }
 
-    private fun readClient(context: Context): Client? {
+    private fun readClients(context: Context): List<Client>? {
         val base = File(context.noBackupFilesDir, "youtubedl-android")
         val bin = File(base, "yt-dlp/yt-dlp").takeIf { it.isFile }
             ?: base.walkTopDown().maxDepth(3).firstOrNull { it.isFile && it.name == "yt-dlp" }
             ?: return null
         ZipFile(bin).use { zip ->
-            val entry = zip.entries().asSequence().firstOrNull { it.name.endsWith("extractor/youtube/_base.py") }
-                ?: zip.getEntry("yt_dlp/extractor/youtube.py") ?: return null
-            val src = zip.getInputStream(entry).bufferedReader().readText()
-            return parseClient(src)
+            fun read(suffix: String) = zip.entries().asSequence().firstOrNull { it.name.endsWith(suffix) }
+                ?.let { zip.getInputStream(it).bufferedReader().readText() }
+            val clientsSrc = read("extractor/youtube/_base.py") ?: return null
+            val names = read("extractor/youtube/_video.py")?.let { jslessClients(it) }.orEmpty()
+            return (names + DEFAULT.map { it.key }).distinct().mapNotNull { parseClient(clientsSrc, it) }
         }
     }
 
-    /** The 'android_vr' block of yt-dlp's INNERTUBE_CLIENTS. */
-    fun parseClient(src: String): Client? {
-        val start = src.indexOf("'android_vr':")
+    /** yt-dlp's list of clients that need no player code: `_DEFAULT_JSLESS_CLIENTS = ('visionos',)`. */
+    fun jslessClients(src: String): List<String> {
+        val m = Regex("""_DEFAULT_JSLESS_CLIENTS\s*=\s*\(([^)]*)\)""").find(src) ?: return emptyList()
+        return Regex("""'([\w-]+)'""").findAll(m.groupValues[1]).map { it.groupValues[1] }.toList()
+    }
+
+    /** The '[key]' entry of yt-dlp's INNERTUBE_CLIENTS; null if missing or if it needs the player code. */
+    fun parseClient(src: String, key: String): Client? {
+        val start = src.indexOf("    '$key': {")
         if (start < 0) return null
-        val block = src.substring(start, minOf(src.length, start + 1500))
-        fun str(key: String) = Regex("""'$key'\s*:\s*'([^']*)'""").find(block)?.groupValues?.get(1)
-        val version = str("clientVersion") ?: return null
-        val ua = str("userAgent") ?: return null
-        return Client(
-            version = version,
-            userAgent = ua,
-            sdk = Regex("""'androidSdkVersion'\s*:\s*(\d+)""").find(block)?.groupValues?.get(1)?.toIntOrNull() ?: DEFAULT.sdk,
-            osVersion = str("osVersion") ?: DEFAULT.osVersion,
-            make = str("deviceMake") ?: DEFAULT.make,
-            model = str("deviceModel") ?: DEFAULT.model,
-        )
+        val end = src.indexOf("\n    },", start).takeIf { it > 0 } ?: minOf(src.length, start + 2500)
+        val block = src.substring(start, end)
+        if (Regex("""'REQUIRE_JS_PLAYER'\s*:\s*True""").containsMatchIn(block)) return null
+        val clientStart = block.indexOf("'client': {").takeIf { it >= 0 } ?: return null
+        val clientBlock = block.substring(clientStart, block.indexOf('}', clientStart).takeIf { it > 0 } ?: block.length)
+        val fields = LinkedHashMap<String, Any>()
+        Regex("""'(\w+)'\s*:\s*(?:'([^']*)'|(\d+))""").findAll(clientBlock).forEach { m ->
+            val (k, str, num) = m.destructured
+            if (k != "client") fields[k] = if (num.isNotEmpty()) num.toInt() else str
+        }
+        val id = Regex("""'INNERTUBE_CONTEXT_CLIENT_NAME'\s*:\s*(\d+)""").find(block)?.groupValues?.get(1)?.toIntOrNull()
+            ?: return null
+        if (fields["clientName"] == null || fields["clientVersion"] == null) return null
+        return Client(key, fields, id)
     }
 
     fun videoId(url: String): String? =
@@ -113,28 +136,30 @@ object YtDirect {
         )
     }
 
-    /** One request to YouTube; null if this video can't be played this way. */
+    /** Asks YouTube, trying each client in turn; null if none can play this video this way. */
     fun player(videoId: String): Player? {
-        val c = client
+        for (c in clients) {
+            val p = runCatching { player(videoId, c) }
+                .onFailure { Log.w("YtDirect", "${c.key}: ${it.message}") }
+                .getOrNull()
+            if (p != null) return p
+        }
+        return null
+    }
+
+    private fun player(videoId: String, c: Client): Player? {
+        val client = JSONObject()
+        c.fields.forEach { (k, v) -> client.put(k, v) }
+        client.put("hl", "en")
         val body = JSONObject()
-            .put("context", JSONObject().put("client", JSONObject()
-                .put("clientName", "ANDROID_VR")
-                .put("clientVersion", c.version)
-                .put("deviceMake", c.make)
-                .put("deviceModel", c.model)
-                .put("androidSdkVersion", c.sdk)
-                .put("userAgent", c.userAgent)
-                .put("osName", "Android")
-                .put("osVersion", c.osVersion)
-                .put("hl", "en")
-                .put("gl", "US")))
+            .put("context", JSONObject().put("client", client))
             .put("videoId", videoId)
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
         val req = Request.Builder()
             .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
             .header("User-Agent", c.userAgent)
-            .header("X-YouTube-Client-Name", "28")
+            .header("X-YouTube-Client-Name", c.nameId.toString())
             .header("X-YouTube-Client-Version", c.version)
             .header("Origin", "https://www.youtube.com")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
