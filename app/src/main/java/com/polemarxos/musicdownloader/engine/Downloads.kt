@@ -102,7 +102,7 @@ object Downloads {
     }
 
     /** A short text for a yt-dlp output line, or null to keep the previous text. */
-    fun describe(line: String): String? {
+    fun describe(line: String, video: Boolean = false): String? {
         val l = line.trim()
         return when {
             l.startsWith("[download]") && l.contains("%") -> {
@@ -115,7 +115,7 @@ object Downloads {
             l.startsWith("[SponsorBlock]") || l.startsWith("[ModifyChapters]") -> "Removing non-music parts…"
             l.startsWith("[ThumbnailsConvertor]") || l.startsWith("[EmbedThumbnail]") -> "Adding cover…"
             l.startsWith("[Metadata]") -> "Adding tags…"
-            l.startsWith("[youtube") || l.startsWith("[soundcloud") || l.startsWith("[info]") -> "Finding the song…"
+            l.startsWith("[youtube") || l.startsWith("[soundcloud") || l.startsWith("[info]") -> if (video) "Finding the video…" else "Finding the song…"
             else -> null
         }
     }

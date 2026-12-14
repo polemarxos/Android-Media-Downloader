@@ -6,10 +6,10 @@ plugins {
 
 // The app version. Bump it (and add a section to CHANGES.md) for every release:
 // a push to main with a version that has no GitHub release yet publishes one.
-val appVersion = "1.6.4"
+val appVersion = "1.6.5"
 
 // Goes up by exactly 1 with every release (the Agora store requires it). 1.3.0 was 10300.
-val appVersionCode = 10313
+val appVersionCode = 10314
 
 android {
     namespace = "com.polemarxos.musicdownloader"

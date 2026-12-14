@@ -1,5 +1,9 @@
 # Changes
 
+## 1.6.5
+- Video downloads say "Finding the video…" instead of "Finding the song…".
+- New: Settings → About → Playing check. It shows, for the last songs and videos you played, whether YouTube answered the quick way or the slower engine had to be used, how long it took and YouTube's reason. You can copy it.
+
 ## 1.6.4
 - Fixed: songs and videos took about 8 seconds to start. YouTube had stopped answering the quick request of 1.6.3, so every tap fell back to the slow engine – twice. The app now asks YouTube the way that works today (about 0.2 s), and keeps following the download engine's knowledge when YouTube changes again.
 

@@ -114,7 +114,12 @@ object YtDirect {
     /** Parses YouTube's player answer; null when it can't be played this way. */
     fun parsePlayer(json: String, userAgent: String): Player? {
         val o = JSONObject(json)
-        if (o.optJSONObject("playabilityStatus")?.optString("status") != "OK") return null
+        val ps = o.optJSONObject("playabilityStatus")
+        if (ps?.optString("status") != "OK") {
+            lastProblem = listOfNotNull(ps?.optString("status")?.ifBlank { null }, ps?.optString("reason")?.ifBlank { null })
+                .joinToString(": ").ifBlank { "no answer" }
+            return null
+        }
         val sd = o.optJSONObject("streamingData") ?: return null
         val out = mutableListOf<Format>()
         for (key in listOf("adaptiveFormats", "formats")) {
@@ -140,12 +145,15 @@ object YtDirect {
     fun player(videoId: String): Player? {
         for (c in clients) {
             val p = runCatching { player(videoId, c) }
-                .onFailure { Log.w("YtDirect", "${c.key}: ${it.message}") }
+                .onFailure { lastProblem = it.message ?: it.javaClass.simpleName; Log.w("YtDirect", "${c.key}: $lastProblem") }
                 .getOrNull()
             if (p != null) return p
         }
         return null
     }
+
+    /** Why the last direct request didn't work (YouTube's own words when it gave a reason) – for the playing check. */
+    @Volatile var lastProblem: String? = null
 
     private fun player(videoId: String, c: Client): Player? {
         val client = JSONObject()
@@ -165,7 +173,10 @@ object YtDirect {
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
         Engine.http.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) return null
+            if (!r.isSuccessful) {
+                lastProblem = "HTTP ${r.code}"
+                return null
+            }
             return parsePlayer(r.body!!.string(), c.userAgent)
         }
     }

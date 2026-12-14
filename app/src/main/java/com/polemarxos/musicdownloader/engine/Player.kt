@@ -75,6 +75,10 @@ object Player {
         p.addListener(object : MediaPlayer.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.value = _state.value.copy(playing = isPlaying)
+                if (isPlaying && tapNs != 0L) {
+                    Engine.note("sound after ${"%.1f".format(java.util.Locale.ROOT, (System.nanoTime() - tapNs) / 1e9)} s (tap → playing)")
+                    tapNs = 0L
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -143,8 +147,12 @@ object Player {
     private var retriedUrl: String? = null
 
     /** [fresh] = forget the saved link and make sure the engine is up to date first. */
+    /** When the song was tapped (for the playing check). */
+    private var tapNs = 0L
+
     private fun load(context: Context, track: Track, startMs: Long, fresh: Boolean) {
         appContext = context.applicationContext
+        tapNs = System.nanoTime()
         loadJob?.cancel()
         exo?.stop()
         queue = listOf(track)

@@ -83,7 +83,25 @@ object Engine {
 
     private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
+    /** The last look-ups for playing: how they were done and how long they took (Settings → About → Playing check). */
+    val playLog = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
+
+    /** Adds a line to the playing check. */
+    fun note(text: String) {
+        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+        playLog.value = (listOf("$time · $text") + playLog.value).take(20)
+    }
+
+    private fun logPlay(what: String, url: String, startNs: Long, how: String) {
+        val ms = (System.nanoTime() - startNs) / 1_000_000
+        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+        val line = "$time · $what ${YtDirect.videoId(url) ?: url.take(40)} · ${"%.1f".format(java.util.Locale.ROOT, ms / 1000.0)} s · $how"
+        Log.i("Engine", line)
+        playLog.value = (listOf(line) + playLog.value).take(20)
+    }
+
     private fun direct(url: String): YtDirect.Player? {
+        YtDirect.lastProblem = null
         if (url in fullLookup) return null
         val id = YtDirect.videoId(url) ?: return null
         return try {
@@ -299,8 +317,16 @@ object Engine {
         cachedInfo(url)?.let { return@withContext it }
         infoLocks.getOrPut(url) { Mutex() }.withLock {
             cachedInfo(url)?.let { return@withLock it }
-            directInfo(url)?.let { return@withLock it }
-            val i = lookup(url, "bestaudio[ext=m4a]/bestaudio/best", "info", Parsers::parseInfo) { it.stream.url.isNotBlank() }.second
+            val t0 = System.nanoTime()
+            directInfo(url)?.let { logPlay("song", url, t0, "instant"); return@withLock it }
+            val why = YtDirect.lastProblem ?: if (url in fullLookup) "instant way failed before" else "not a YouTube link"
+            val i = try {
+                lookup(url, "bestaudio[ext=m4a]/bestaudio/best", "info", Parsers::parseInfo) { it.stream.url.isNotBlank() }.second
+            } catch (e: Throwable) {
+                if (e !is kotlinx.coroutines.CancellationException) logPlay("song", url, t0, "engine failed (instant: $why)")
+                throw e
+            }
+            logPlay("song", url, t0, "engine (instant: $why)")
             infoCache[url] = System.currentTimeMillis() to i
             infoVersion.value++
             i
@@ -326,7 +352,18 @@ object Engine {
     private val videoLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
 
     private suspend fun videoStreamNow(url: String): VideoStream {
-        directVideo(url)?.let { return it }
+        val t0 = System.nanoTime()
+        directVideo(url)?.let { logPlay("video", url, t0, "instant"); return it }
+        val why = YtDirect.lastProblem ?: if (url in fullLookup) "instant way failed before" else "not a YouTube link"
+        try {
+            return videoByEngine(url).also { logPlay("video", url, t0, "engine (instant: $why)") }
+        } catch (e: Throwable) {
+            if (e !is kotlinx.coroutines.CancellationException) logPlay("video", url, t0, "engine failed (instant: $why)")
+            throw e
+        }
+    }
+
+    private suspend fun videoByEngine(url: String): VideoStream {
         // Up to 720p H.264 + AAC: plays smoothly on every phone without using much data.
         val (out, v) = lookup(
             url, "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b", "watch",

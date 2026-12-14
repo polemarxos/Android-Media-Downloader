@@ -103,7 +103,7 @@ class DownloadService : Service() {
             val work = File(cacheDir, "downloads/${item.id}")
             try {
                 val files = Engine.download(item, settings, work) { p, line ->
-                    val text = Downloads.describe(line)
+                    val text = Downloads.describe(line, item.video)
                     Downloads.update(item.id) {
                         it.copy(progress = if (p >= 0) p / 100f else it.progress, detail = text ?: it.detail)
                     }
