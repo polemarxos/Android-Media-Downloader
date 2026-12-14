@@ -85,10 +85,11 @@ object Engine {
 
     private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
-    /** The last look-ups for playing: how they were done and how long they took (Settings → About → Playing check). */
+    /** The last look-ups for playing: how they were done and how long they took (Settings → About → Debug log). */
+    // Kept in memory only (never written to disk), at most 20 lines, and empty again every time the app starts.
     val playLog = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
 
-    /** Adds a line to the playing check. */
+    /** Adds a line to the debug log. */
     fun note(text: String) {
         val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
         playLog.value = (listOf("$time · $text") + playLog.value).take(20)
@@ -181,7 +182,7 @@ object Engine {
     /** After YouTube refuses the no-player-code way, it is skipped for a while (it would only cost time). */
     @Volatile private var noJsPausedUntil = 0L
 
-    /** How the last engine look-up of a link was done (for the playing check). */
+    /** How the last engine look-up of a link was done (for the debug log). */
     private val routes = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private fun isBotCheck(e: Throwable) =

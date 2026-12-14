@@ -159,13 +159,13 @@ object YtDirect {
         return null
     }
 
-    /** Which client answered last (for the playing check). */
+    /** Which client answered last (for the debug log). */
     @Volatile var lastClient: String? = null
 
-    /** The clients tried, in order (for the playing check). */
+    /** The clients tried, in order (for the debug log). */
     fun clientNames(): String = clients.joinToString(", ") { "${it.key} ${it.version}" }
 
-    /** Why the last direct request didn't work (YouTube's own words when it gave a reason) – for the playing check. */
+    /** Why the last direct request didn't work (YouTube's own words when it gave a reason) – for the debug log. */
     @Volatile var lastProblem: String? = null
 
     private fun player(videoId: String, c: Client): Player? {

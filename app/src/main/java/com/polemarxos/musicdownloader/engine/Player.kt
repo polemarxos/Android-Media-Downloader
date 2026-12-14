@@ -147,7 +147,7 @@ object Player {
     private var retriedUrl: String? = null
 
     /** [fresh] = forget the saved link and make sure the engine is up to date first. */
-    /** When the song was tapped (for the playing check). */
+    /** When the song was tapped (for the debug log). */
     private var tapNs = 0L
 
     private fun load(context: Context, track: Track, startMs: Long, fresh: Boolean) {

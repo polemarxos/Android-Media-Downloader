@@ -144,7 +144,7 @@ class LayoutCheck {
         val v = vm()
         compose.setContent { AppTheme { SettingsSheet(v) { } } }
         compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
-            .performScrollToNode(androidx.compose.ui.test.hasText("Package name"))
+            .performScrollToNode(androidx.compose.ui.test.hasText("Debug log"))
         shot("08c-about", screen = true)
     }
 

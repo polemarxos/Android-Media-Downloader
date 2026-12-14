@@ -1,5 +1,8 @@
 # Changes
 
+## 1.7.2
+- "Playing check" in Settings → About is now called "Debug log". It is kept only in memory (never saved to the phone's storage), holds at most the last 20 lines and starts empty every time the app opens.
+
 ## 1.7.1
 - Faster playing: the engine first tries the way that doesn't need YouTube's player code (working that code out was the slow part on phones), and only uses the slower way when YouTube says no.
 - The playing check shows whether the engine is kept running and which way each song took.

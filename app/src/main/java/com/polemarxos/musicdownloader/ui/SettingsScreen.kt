@@ -1,7 +1,7 @@
 package com.polemarxos.musicdownloader.ui
 
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Android
@@ -229,7 +229,7 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                                 uri.openUri("https://github.com/${Updater.REPO}")
                             }
                             PackageNameRow()
-                            PlayingCheckRow()
+                            DebugLogRow()
                             SettingRow(Icons.AutoMirrored.Rounded.QueueMusic, "Only download what you have the right to download", null) { }
                         }
                     }
@@ -242,15 +242,15 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
 
 /** Shows how the last songs and videos were looked up and how long they took – to find out why playing is slow. */
 @Composable
-private fun PlayingCheckRow() {
+private fun DebugLogRow() {
     var open by remember { mutableStateOf(false) }
-    SettingRow(Icons.Rounded.Speed, "Playing check", "How the last songs and videos were found, and how long it took") { open = true }
+    SettingRow(Icons.Rounded.BugReport, "Debug log", "How the last songs and videos were found and how long it took · cleared when the app starts") { open = true }
     if (!open) return
     val log by Engine.playLog.collectAsState()
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = { open = false },
-        title = { Text("Playing check") },
+        title = { Text("Debug log") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -268,7 +268,7 @@ private fun PlayingCheckRow() {
         dismissButton = {
             if (log.isNotEmpty()) TextButton(onClick = {
                 val cm = context.getSystemService(android.content.ClipboardManager::class.java)
-                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Playing check",
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Debug log",
                     (listOf("Engine ${Engine.version.value} (kept running: ${com.polemarxos.musicdownloader.engine.WarmEngine.status}) · quick way: ${com.polemarxos.musicdownloader.engine.YtDirect.clientNames()}") + log).joinToString("\n")))
                 if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
             }) { Text("Copy") }

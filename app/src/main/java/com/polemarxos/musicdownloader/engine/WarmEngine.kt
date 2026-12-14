@@ -74,7 +74,7 @@ for line in sys.stdin:
     private val ids = AtomicLong()
     @Volatile private var broken = false
 
-    /** Shown in the playing check. */
+    /** Shown in the debug log. */
     @Volatile var status: String = "not started yet"
         private set
 
