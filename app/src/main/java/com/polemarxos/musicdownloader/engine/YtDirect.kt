@@ -48,7 +48,11 @@ object YtDirect {
     /** Reads the current clients from the installed yt-dlp (after the engine starts or updates). */
     fun refresh(context: Context) {
         runCatching { readClients(context) }
-            .onSuccess { if (!it.isNullOrEmpty()) clients = it }
+            .onSuccess { found ->
+                // Never lose the tested built-in client: an older or newer engine may not list it.
+                val list = found.orEmpty()
+                clients = list + DEFAULT.filter { d -> list.none { it.key == d.key } }
+            }
             .onFailure { Log.w("YtDirect", "using built-in client values: ${it.message}") }
     }
 
@@ -147,10 +151,19 @@ object YtDirect {
             val p = runCatching { player(videoId, c) }
                 .onFailure { lastProblem = it.message ?: it.javaClass.simpleName; Log.w("YtDirect", "${c.key}: $lastProblem") }
                 .getOrNull()
-            if (p != null) return p
+            if (p != null) {
+                lastClient = c.key
+                return p
+            }
         }
         return null
     }
+
+    /** Which client answered last (for the playing check). */
+    @Volatile var lastClient: String? = null
+
+    /** The clients tried, in order (for the playing check). */
+    fun clientNames(): String = clients.joinToString(", ") { "${it.key} ${it.version}" }
 
     /** Why the last direct request didn't work (YouTube's own words when it gave a reason) – for the playing check. */
     @Volatile var lastProblem: String? = null

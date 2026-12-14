@@ -318,7 +318,7 @@ object Engine {
         infoLocks.getOrPut(url) { Mutex() }.withLock {
             cachedInfo(url)?.let { return@withLock it }
             val t0 = System.nanoTime()
-            directInfo(url)?.let { logPlay("song", url, t0, "instant"); return@withLock it }
+            directInfo(url)?.let { logPlay("song", url, t0, "instant (${YtDirect.lastClient})"); return@withLock it }
             val why = YtDirect.lastProblem ?: if (url in fullLookup) "instant way failed before" else "not a YouTube link"
             val i = try {
                 lookup(url, "bestaudio[ext=m4a]/bestaudio/best", "info", Parsers::parseInfo) { it.stream.url.isNotBlank() }.second
@@ -353,7 +353,7 @@ object Engine {
 
     private suspend fun videoStreamNow(url: String): VideoStream {
         val t0 = System.nanoTime()
-        directVideo(url)?.let { logPlay("video", url, t0, "instant"); return it }
+        directVideo(url)?.let { logPlay("video", url, t0, "instant (${YtDirect.lastClient})"); return it }
         val why = YtDirect.lastProblem ?: if (url in fullLookup) "instant way failed before" else "not a YouTube link"
         try {
             return videoByEngine(url).also { logPlay("video", url, t0, "engine (instant: $why)") }

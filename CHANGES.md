@@ -1,5 +1,9 @@
 # Changes
 
+## 1.6.6
+- Fixed: the quick way of playing could be switched off by the engine on your phone, so every song and video still took about 8 seconds. The tested quick way is now always used first.
+- The playing check also shows the engine version and which quick way answered.
+
 ## 1.6.5
 - Video downloads say "Finding the video…" instead of "Finding the song…".
 - New: Settings → About → Playing check. It shows, for the last songs and videos you played, whether YouTube answered the quick way or the slower engine had to be used, how long it took and YouTube's reason. You can copy it.
