@@ -1,5 +1,9 @@
 # Changes
 
+## 1.7.1
+- Faster playing: the engine first tries the way that doesn't need YouTube's player code (working that code out was the slow part on phones), and only uses the slower way when YouTube says no.
+- The playing check shows whether the engine is kept running and which way each song took.
+
 ## 1.7.0
 - Much faster playing when YouTube asks for a bot check (as your playing check showed): the engine now stays loaded in the background instead of starting again for every song – that start was most of the 11 seconds. It is ready a few seconds after the app opens.
 - After YouTube asks for a bot check, the quick way is skipped for 30 minutes instead of being tried (and refused) for every song.

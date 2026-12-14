@@ -73,13 +73,23 @@ for line in sys.stdin:
     private val poolLock = Mutex()
     private val ids = AtomicLong()
     @Volatile private var broken = false
+
+    /** Shown in the playing check. */
+    @Volatile var status: String = "not started yet"
+        private set
+
+    /** False once it couldn't start (then the normal engine is used). */
+    val usable get() = !broken
     @Volatile private var context: Context? = null
 
     /** Starts the first worker in the background (after the engine is ready and up to date). */
     fun prestart(ctx: Context) {
         context = ctx.applicationContext
         if (broken) return
-        scope.launch { runCatching { poolLock.withLock { if (workers.none { it.alive }) workers += start() } } }
+        scope.launch {
+            runCatching { poolLock.withLock { if (workers.none { it.alive }) workers += start() } }
+                .onFailure { status = "not available: ${it.message}" }
+        }
     }
 
     /** After a yt-dlp update: the next look-ups use new workers with the new version. */
@@ -126,6 +136,7 @@ for line in sys.stdin:
                         start()
                     } catch (e: Throwable) {
                         broken = true
+                        status = "not available: ${e.message}"
                         Log.w("WarmEngine", "can't start: ${e.message}")
                         throw e
                     }
@@ -186,6 +197,7 @@ for line in sys.stdin:
             throw IllegalStateException("warm engine didn't start")
         }
         Log.i("WarmEngine", "ready: $first")
+        status = "running"
         return w
     }
 

@@ -175,6 +175,18 @@ object Engine {
     private const val FULL = "youtube:skip=dash,hls,translated_subs"
 
     /** Runs a play look-up: the quick way first (YouTube only), the full way if that fails or gives nothing. */
+    /** yt-dlp with only the client that needs no player code (YouTube's player code is very slow in QuickJS). */
+    private const val NO_JS = "youtube:player_client=visionos;skip=dash,hls,translated_subs"
+
+    /** After YouTube refuses the no-player-code way, it is skipped for a while (it would only cost time). */
+    @Volatile private var noJsPausedUntil = 0L
+
+    /** How the last engine look-up of a link was done (for the playing check). */
+    private val routes = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun isBotCheck(e: Throwable) =
+        (e.message ?: "").let { "not a bot" in it || "LOGIN_REQUIRED" in it || "Sign in to confirm" in it }
+
     private suspend fun <T> lookup(url: String, format: String, id: String, parse: (String) -> T, ok: (T) -> Boolean): Pair<String, T> {
         fun request(args: String) = YoutubeDLRequest(url).apply {
             addOption("-f", format)
@@ -183,27 +195,52 @@ object Engine {
             addOption("--no-warnings")
             addOption("--extractor-args", args)
         }
-        // The engine kept running (WarmEngine): no Python start, no loading yt-dlp – only YouTube's part.
         val ctx = appContext
-        if (ctx != null) {
-            kotlinx.coroutines.withTimeoutOrNull(8_000) { startupCheck.await() }
-            val args = listOf(
-                "-f", format, "--no-playlist", "--no-warnings", "--extractor-args", FULL,
-            ) + (cacheDir?.let { listOf("--cache-dir", it) } ?: emptyList()) +
-                listOf("--js-runtimes", "quickjs:" + WarmEngine.quickJs(ctx).absolutePath, url)
+        var warm = ctx != null && WarmEngine.usable
+        kotlinx.coroutines.withTimeoutOrNull(8_000) { startupCheck.await() }
+        updateLock.withLock { } // if yt-dlp is being updated right now, wait for it
+
+        /** One yt-dlp run: in the engine kept running if possible, else a fresh one. */
+        suspend fun attempt(extractorArgs: String): String {
+            if (warm && ctx != null) {
+                val args = listOf("-f", format, "--no-playlist", "--no-warnings", "--extractor-args", extractorArgs) +
+                    (cacheDir?.let { listOf("--cache-dir", it) } ?: emptyList()) +
+                    listOf("--js-runtimes", "quickjs:" + WarmEngine.quickJs(ctx).absolutePath, url)
+                try {
+                    return WarmEngine.extract(args)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: WarmEngine.YtDlpError) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.w("Engine", "engine kept running not used: ${e.message}")
+                    warm = false
+                }
+            }
+            return run(request(extractorArgs), "$id-${System.nanoTime()}")
+        }
+
+        // 1. Without YouTube's player code (quick): skipped for a while after YouTube refused it.
+        val youTube = Links.isYouTube(url) || url.startsWith("ytsearch")
+        if (youTube && System.currentTimeMillis() >= noJsPausedUntil) {
             try {
-                updateLock.withLock { } // if yt-dlp is being updated right now, wait for it
-                val out = WarmEngine.extract(args)
-                return out to parse(out)
+                val out = attempt(NO_JS)
+                val v = parse(out)
+                if (ok(v)) {
+                    routes[url] = "${if (warm) "engine kept running" else "engine started"}, no player code"
+                    return out to v
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (e: WarmEngine.YtDlpError) {
-                throw e
             } catch (e: Throwable) {
-                Log.w("Engine", "warm engine not used: ${e.message}")
+                if (isBotCheck(e)) noJsPausedUntil = System.currentTimeMillis() + 30 * 60_000L
+                Log.w("Engine", "no-player-code way failed: ${e.message}")
             }
         }
-        val out = run(request(FULL), "$id-${System.nanoTime()}")
+        // 2. yt-dlp's normal way (solves YouTube's player code).
+        val out = attempt(FULL)
+        routes[url] = "${if (warm) "engine kept running" else "engine started"}, player code solved" +
+            if (youTube && System.currentTimeMillis() < noJsPausedUntil) " (no-code way refused)" else ""
         return out to parse(out)
     }
 
@@ -357,7 +394,7 @@ object Engine {
                 if (e !is kotlinx.coroutines.CancellationException) logPlay("song", url, t0, "engine failed (instant: $why)")
                 throw e
             }
-            logPlay("song", url, t0, "engine (instant: $why)")
+            logPlay("song", url, t0, "${routes.remove(url) ?: "engine"} (instant: $why)")
             infoCache[url] = System.currentTimeMillis() to i
             infoVersion.value++
             i
@@ -387,7 +424,7 @@ object Engine {
         directVideo(url)?.let { logPlay("video", url, t0, "instant (${YtDirect.lastClient})"); return it }
         val why = YtDirect.lastProblem ?: if (url in fullLookup) "instant way failed before" else "not a YouTube link"
         try {
-            return videoByEngine(url).also { logPlay("video", url, t0, "engine (instant: $why)") }
+            return videoByEngine(url).also { logPlay("video", url, t0, "${routes.remove(url) ?: "engine"} (instant: $why)") }
         } catch (e: Throwable) {
             if (e !is kotlinx.coroutines.CancellationException) logPlay("video", url, t0, "engine failed (instant: $why)")
             throw e

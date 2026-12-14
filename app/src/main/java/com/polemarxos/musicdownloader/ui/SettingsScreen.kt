@@ -259,7 +259,7 @@ private fun PlayingCheckRow() {
                     style = MaterialTheme.typography.bodySmall,
                 )
                 val engine by Engine.version.collectAsState()
-                Text("Engine $engine · quick way: ${com.polemarxos.musicdownloader.engine.YtDirect.clientNames()}", style = MaterialTheme.typography.bodySmall)
+                Text("Engine $engine (kept running: ${com.polemarxos.musicdownloader.engine.WarmEngine.status}) · quick way: ${com.polemarxos.musicdownloader.engine.YtDirect.clientNames()}", style = MaterialTheme.typography.bodySmall)
                 if (log.isEmpty()) Text("Nothing yet – play a song or a video, then come back here.")
                 log.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
@@ -269,7 +269,7 @@ private fun PlayingCheckRow() {
             if (log.isNotEmpty()) TextButton(onClick = {
                 val cm = context.getSystemService(android.content.ClipboardManager::class.java)
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText("Playing check",
-                    (listOf("Engine ${Engine.version.value} · quick way: ${com.polemarxos.musicdownloader.engine.YtDirect.clientNames()}") + log).joinToString("\n")))
+                    (listOf("Engine ${Engine.version.value} (kept running: ${com.polemarxos.musicdownloader.engine.WarmEngine.status}) · quick way: ${com.polemarxos.musicdownloader.engine.YtDirect.clientNames()}") + log).joinToString("\n")))
                 if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
             }) { Text("Copy") }
         },
