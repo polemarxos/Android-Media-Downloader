@@ -181,7 +181,7 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                             Toggle(Icons.Rounded.GraphicEq, "Trim silence", "Cut silence at the start and end", vm.trimSilence, vm::changeTrimSilence)
                             Toggle(Icons.Rounded.Image, "Album info & cover", "Find album, year, genre and the album cover online",
                                 vm.albumInfo, vm::changeAlbumInfo)
-                            Toggle(Icons.Rounded.Lyrics, "Lyrics", "Find lyrics and save them in the song", vm.lyricsSetting, vm::changeLyrics)
+                            Toggle(Icons.Rounded.Lyrics, "Lyrics", "Find lyrics and save them in the song – timed when possible, so they follow the music", vm.lyricsSetting, vm::changeLyrics)
                             Choice(Icons.Rounded.ContentCut, "Albums & mixes with chapters", chapterModes, vm.chapterMode, vm::changeChapterMode)
                         }
                     }

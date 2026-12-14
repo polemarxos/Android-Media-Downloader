@@ -140,6 +140,14 @@ class LayoutCheck {
         shot("08-settings", screen = true)
     }
 
+    @Test fun b10_lyrics() {
+        val t = Track("https://music.youtube.com/watch?v=abc", "Lose Yourself (From \"8 Mile\" Soundtrack)", "Eminem", 326.0)
+        val lrc = (0 until 30).joinToString("\n") { i -> "[00:%02d.00] Line number $i of a long song with quite a few words in it".format(i * 2) }
+        Player.showPreview(Player.State(track = t, positionMs = 13_000, durationMs = 326_000), com.polemarxos.musicdownloader.engine.Lyrics(null, lrc))
+        compose.setContent { AppTheme { com.polemarxos.musicdownloader.ui.LyricsSheet(null, null) { } } }
+        shot("10-lyrics", screen = true)
+    }
+
     @Test fun b08c_about() {
         val v = vm()
         compose.setContent { AppTheme { SettingsSheet(v) { } } }

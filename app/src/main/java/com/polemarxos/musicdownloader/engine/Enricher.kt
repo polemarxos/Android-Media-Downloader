@@ -27,7 +27,8 @@ object Enricher {
             val duration = track.durationSeconds
             val info = if (albumInfo) gated { Online.albumInfo(guessed, duration) } else null
             val name = if (info != null) SongName(info.artist, info.title) else guessed
-            val words = if (lyrics) Online.lyrics(name, duration)?.text else null
+            // Timed lyrics (LRC) when there are any: this app and most music players show them in time with the song.
+            val words = if (lyrics) Online.lyrics(name, duration)?.forFile else null
 
             var cover: File? = null
             if (info?.coverUrl != null && file.extension.lowercase() in setOf("mp3", "m4a")) {

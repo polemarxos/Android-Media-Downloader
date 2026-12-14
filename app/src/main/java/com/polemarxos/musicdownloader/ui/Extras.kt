@@ -279,7 +279,26 @@ fun LyricsSheet(fileUri: String?, fileName: String?, onClose: () -> Unit) {
                 state.lyrics == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("No lyrics found for this song.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                state.lyrics.synced != null -> SyncedLyrics(Online.parseLrc(state.lyrics.synced), player.positionMs)
+                state.lyrics.synced != null -> {
+                    // "Earlier / later" moves the lyrics for this song (videos often have an intro the album version hasn't).
+                    val key = fileUri ?: track?.url.orEmpty()
+                    val prefs = remember { context.getSharedPreferences("lyrics_offsets", android.content.Context.MODE_PRIVATE) }
+                    var offset by remember(key) { mutableStateOf(prefs.getLong(key, 0L)) }
+                    fun shift(by: Long) {
+                        offset += by
+                        prefs.edit().apply { if (offset == 0L) remove(key) else putLong(key, offset) }.apply()
+                    }
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { shift(500) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Earlier", maxLines = 1) }
+                        OutlinedButton(onClick = { shift(-500) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Later", maxLines = 1) }
+                        if (offset != 0L) Text(
+                            (if (offset > 0) "−" else "+") + "%.1f s".format(java.util.Locale.ROOT, kotlin.math.abs(offset) / 1000.0),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    SyncedLyrics(Online.parseLrc(state.lyrics.synced), player.positionMs, offset)
+                }
                 else -> Text(state.lyrics.text.orEmpty(), Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp),
                     style = MaterialTheme.typography.bodyLarge)
             }
@@ -288,15 +307,15 @@ fun LyricsSheet(fileUri: String?, fileName: String?, onClose: () -> Unit) {
 }
 
 @Composable
-private fun SyncedLyrics(lines: List<Pair<Long, String>>, positionMs: Long) {
-    val current = lines.indexOfLast { it.first <= positionMs + 300 }
+private fun SyncedLyrics(lines: List<Pair<Long, String>>, positionMs: Long, offsetMs: Long = 0) {
+    val current = lines.indexOfLast { it.first <= positionMs + offsetMs + 300 }
     val listState = rememberLazyListState()
     LaunchedEffect(current) { if (current > 2) listState.animateScrollToItem(current - 2) }
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 200.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         itemsIndexed(lines) { i, (ms, words) ->
             Text(
                 words.ifBlank { "♪" },
-                modifier = Modifier.fillMaxWidth().clickable { Player.seekTo(ms) },
+                modifier = Modifier.fillMaxWidth().clickable { Player.seekTo((ms - offsetMs).coerceAtLeast(0)) },
                 style = if (i == current) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
                 fontWeight = if (i == current) FontWeight.Bold else FontWeight.Normal,
                 color = if (i == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

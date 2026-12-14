@@ -21,6 +21,17 @@ data class AlbumInfo(
 
 data class Lyrics(val plain: String?, val synced: String?) {
     val text: String? get() = plain?.takeIf { it.isNotBlank() } ?: synced?.let { Online.lrcToPlain(it) }
+
+    /** What goes into the song file: the timed lyrics when there are any (most players show them in time), else the text. */
+    val forFile: String? get() = synced?.takeIf { Online.isLrc(it) } ?: text
+
+    companion object {
+        /** Lyrics read from a song file: timed if they are in LRC form ("[01:23.45] words"), else plain text. */
+        fun fromTag(tag: String?): Lyrics? {
+            val t = tag?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return if (Online.isLrc(t)) Lyrics(Online.lrcToPlain(t), t) else Lyrics(t, null)
+        }
+    }
 }
 
 /** LRCLIB (lyrics) and iTunes Search (album, year, genre, cover). Parsing is pure Kotlin (unit tested). */
@@ -111,6 +122,9 @@ object Online {
     }
 
     fun lrcToPlain(lrc: String): String = parseLrc(lrc).joinToString("\n") { it.second }
+
+    /** Timed lyrics (LRC) rather than plain text: at least three lines start with a time. */
+    fun isLrc(text: String): Boolean = parseLrc(text).size >= 3
 
     fun lyrics(name: SongName, durationSec: Double?): Lyrics? {
         if (name.title.isBlank()) return null

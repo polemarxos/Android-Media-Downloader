@@ -98,6 +98,8 @@ object Player {
                         hasNext = i < queue.lastIndex, hasPrevious = i > 0,
                     )
                 }
+                saveWaitingLyrics()
+                lyricsForCurrent()
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -157,6 +159,8 @@ object Player {
         exo?.stop()
         queue = listOf(track)
         queueLocal = false
+        queueFiles = emptyList()
+        saveWaitingLyrics()
         _state.value = State(track = track, loading = true)
         loadJob = scope.launch {
             try {
@@ -180,13 +184,17 @@ object Player {
     /** Plays downloaded songs in order, starting at [start]; next / previous go through the list. */
     fun playFiles(context: Context, songs: List<Pair<Uri, Track>>, start: Int) {
         if (songs.isEmpty()) return
+        appContext = context.applicationContext
         loadJob?.cancel()
         queue = songs.map { it.second }
+        queueFiles = songs.map { it.first }
         queueLocal = true
         val i = start.coerceIn(0, songs.lastIndex)
         _state.value = State(track = queue[i], local = true, loading = true, hasNext = i < queue.lastIndex, hasPrevious = i > 0)
         val items = songs.map { (uri, t) -> MediaItem.Builder().setUri(uri).setMediaMetadata(metadata(t)).build() }
         start(context, items, i, httpFactory(emptyMap()))
+        saveWaitingLyrics()
+        lyricsForCurrent()
     }
 
     @OptIn(UnstableApi::class)
@@ -222,8 +230,14 @@ object Player {
 
     /** For the store screenshots only. */
     @androidx.annotation.VisibleForTesting
-    internal fun showPreview(state: State) {
+    internal fun showPreview(state: State, lyrics: Lyrics? = null) {
         _state.value = state
+        state.track?.let { t ->
+            if (lyrics != null) {
+                lyricsCache[t.url] = lyrics
+                _lyrics.value = LyricsState(t.url, false, lyrics)
+            }
+        }
     }
 
     fun toggle() {
@@ -248,12 +262,14 @@ object Player {
     }
 
     fun close() {
+        queueFiles = emptyList()
         loadJob?.cancel()
         tickJob?.cancel()
         exo?.stop()
         exo?.clearMediaItems()
         queue = emptyList()
         _state.value = State()
+        saveWaitingLyrics()
         controller?.let { f -> runCatching { if (f.isDone) f.get().release() else f.cancel(true) } }
         controller = null
     }
@@ -263,27 +279,79 @@ object Player {
         if (_state.value.local) close()
     }
 
-    /** Finds lyrics for the song that is playing (online first; for downloads also the ones saved in the file). */
+    /** Finds lyrics for the song that is playing: timed ones from the song file first, then online. */
     fun loadLyrics(context: Context, fileUri: String?, fileName: String?) {
         val t = _state.value.track ?: return
-        if (_lyrics.value?.forUrl == t.url && _lyrics.value?.loading == false) return
+        if (_lyrics.value?.forUrl == t.url) return // loaded, or being loaded
         if (lyricsCache.containsKey(t.url)) {
             _lyrics.value = LyricsState(t.url, false, lyricsCache[t.url]); return
         }
         _lyrics.value = LyricsState(t.url, true, null)
+        val app = context.applicationContext
         scope.launch {
             val found = withContext(Dispatchers.IO) {
-                val name = Online.guess(t)
-                val online = runCatching { Online.lyrics(name, t.durationSeconds ?: (_state.value.durationMs / 1000.0).takeIf { it > 0 }) }.getOrNull()
-                online ?: fileUri?.let { uri ->
+                val fromFile = fileUri?.let { uri ->
                     runCatching {
-                        val f = Tags.copyToCache(context, Uri.parse(uri), fileName ?: "song.mp3", "lyrics")
-                        Tags.read(context, f).lyrics?.let { Lyrics(it, null) }.also { f.delete() }
+                        val f = Tags.copyToCache(app, Uri.parse(uri), fileName ?: displayName(app, Uri.parse(uri)) ?: "song.mp3", "lyrics")
+                        Lyrics.fromTag(Tags.read(app, f).lyrics).also { f.delete() }
                     }.getOrNull()
                 }
+                if (fromFile?.synced != null) return@withContext fromFile
+                val name = Online.guess(t)
+                val online = runCatching {
+                    Online.lyrics(name, t.durationSeconds ?: (_state.value.durationMs / 1000.0).takeIf { it > 0 })
+                }.getOrNull()
+                val timed = online?.synced?.takeIf { Online.isLrc(it) }
+                if (timed != null && fileUri != null && com.polemarxos.musicdownloader.Settings(app).lyrics) {
+                    // Saved into the song once it has finished playing (never while it plays), so next time they are there.
+                    pendingLyrics[fileUri] = timed to fileName
+                }
+                if (timed != null) online else fromFile ?: online
             }
             lyricsCache[t.url] = found
             if (_state.value.track?.url == t.url) _lyrics.value = LyricsState(t.url, false, found)
         }
     }
+
+    /** Downloaded song files and the timed lyrics to save into them when they aren't playing. */
+    private val pendingLyrics = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String?>>()
+
+    /** The downloaded songs being played, in queue order (for their lyrics). */
+    private var queueFiles: List<Uri> = emptyList()
+
+    private fun currentFile(): Uri? =
+        if (queueLocal) queueFiles.getOrNull(exo?.currentMediaItemIndex ?: -1) else null
+
+    /** A downloaded song started: find its timed lyrics right away (once), so they are ready and get saved. */
+    private fun lyricsForCurrent() {
+        val ctx = appContext ?: return
+        val uri = currentFile() ?: return
+        if (!com.polemarxos.musicdownloader.Settings(ctx).lyrics) return
+        loadLyrics(ctx, uri.toString(), null)
+    }
+
+    /** Saves waiting timed lyrics into their song files – all except the one playing now. */
+    private fun saveWaitingLyrics() {
+        val ctx = appContext ?: return
+        val playing = currentFile()?.toString()
+        val todo = pendingLyrics.entries.filter { it.key != playing }.map { it.key to it.value }
+        if (todo.isEmpty()) return
+        todo.forEach { pendingLyrics.remove(it.first) }
+        scope.launch(Dispatchers.IO) {
+            for ((uri, v) in todo) {
+                runCatching {
+                    val u = Uri.parse(uri)
+                    val f = Tags.copyToCache(ctx, u, v.second ?: displayName(ctx, u) ?: "song.mp3", "lyrics-save")
+                    if (Tags.write(ctx, f, SongTags(lyrics = v.first), null)) Tags.writeBack(ctx, u, f)
+                    f.parentFile?.deleteRecursively()
+                }.onFailure { android.util.Log.w("Player", "couldn't save lyrics into $uri: ${it.message}") }
+            }
+        }
+    }
+
+    private fun displayName(context: Context, uri: Uri): String? = runCatching {
+        if (uri.scheme == "file") return@runCatching uri.lastPathSegment
+        context.contentResolver.query(uri, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
 }

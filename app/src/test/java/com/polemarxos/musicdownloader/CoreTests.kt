@@ -641,3 +641,20 @@ class LiveDirectTest {
         }
     }
 }
+
+class TimedLyricsTest {
+    private val lrc = "[00:01.00] One\n[00:05.50] Two\n[00:09.20] Three\n"
+    @Test fun lyricsFromTag() {
+        val timed = com.polemarxos.musicdownloader.engine.Lyrics.fromTag(lrc)!!
+        assertEquals(lrc.trim(), timed.synced)
+        assertEquals("One\nTwo\nThree", timed.plain)
+        val plain = com.polemarxos.musicdownloader.engine.Lyrics.fromTag("Just words\nno times")!!
+        assertNull(plain.synced)
+        assertNull(com.polemarxos.musicdownloader.engine.Lyrics.fromTag("  "))
+    }
+    @Test fun fileGetsTimedLyrics() {
+        assertEquals(lrc, com.polemarxos.musicdownloader.engine.Lyrics("One\nTwo\nThree", lrc).forFile)
+        assertEquals("Words", com.polemarxos.musicdownloader.engine.Lyrics("Words", null).forFile)
+        assertEquals("Words", com.polemarxos.musicdownloader.engine.Lyrics("Words", "not timed").forFile)
+    }
+}

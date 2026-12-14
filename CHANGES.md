@@ -1,5 +1,10 @@
 # Changes
 
+## 1.8.0
+- Lyrics that follow the music: downloaded songs now get timed lyrics in the file (when they exist), so the current line is highlighted while the song plays – in this app and in most other music players. Tap a line to jump there.
+- Songs you downloaded before get their timed lyrics the first time they play; they are saved into the song after it finishes (nothing extra on your phone).
+- "Earlier" and "Later" buttons in the lyrics move them by half a second, remembered for each song – for music videos with an intro.
+
 ## 1.7.2
 - "Playing check" in Settings → About is now called "Debug log". It is kept only in memory (never saved to the phone's storage), holds at most the last 20 lines and starts empty every time the app opens.
 
