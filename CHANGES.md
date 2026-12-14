@@ -1,5 +1,9 @@
 # Changes
 
+## 1.7.0
+- Much faster playing when YouTube asks for a bot check (as your playing check showed): the engine now stays loaded in the background instead of starting again for every song – that start was most of the 11 seconds. It is ready a few seconds after the app opens.
+- After YouTube asks for a bot check, the quick way is skipped for 30 minutes instead of being tried (and refused) for every song.
+
 ## 1.6.6
 - Fixed: the quick way of playing could be switched off by the engine on your phone, so every song and video still took about 8 seconds. The tested quick way is now always used first.
 - The playing check also shows the engine version and which quick way answered.

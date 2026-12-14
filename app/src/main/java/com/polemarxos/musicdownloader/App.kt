@@ -61,6 +61,8 @@ class App : Application() {
                 }
             } finally {
                 Engine.startupCheck.complete(Unit)
+                // Load the engine once and keep it ready, so playing doesn't wait for it to start.
+                com.polemarxos.musicdownloader.engine.WarmEngine.prestart(this@App)
             }
             if (settings.autoSync) com.polemarxos.musicdownloader.engine.Followed.syncAll(this@App)
         }

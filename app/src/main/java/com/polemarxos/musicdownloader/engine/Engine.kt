@@ -49,6 +49,7 @@ object Engine {
         if (_state.value == State.Ready) return
         try {
             cacheDir = java.io.File(context.cacheDir, "yt-dlp").apply { mkdirs() }.absolutePath
+            appContext = context.applicationContext
             YoutubeDL.getInstance().init(context)
             FFmpeg.getInstance().init(context)
             _version.value = YoutubeDL.getInstance().version(context) ?: ""
@@ -68,6 +69,7 @@ object Engine {
 
     /** yt-dlp's cache (YouTube player code, solved signatures). Without it every run starts from zero – slow. */
     private var cacheDir: String? = null
+    private var appContext: Context? = null
 
     /** Completed once the start-up engine check is done (or skipped), so nothing runs with an outdated yt-dlp. */
     val startupCheck = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -100,16 +102,27 @@ object Engine {
         playLog.value = (listOf(line) + playLog.value).take(20)
     }
 
+    /** After YouTube asks for a bot check, the quick way is skipped for a while (it would only cost time). */
+    @Volatile private var directPausedUntil = 0L
+
     private fun direct(url: String): YtDirect.Player? {
         YtDirect.lastProblem = null
         if (url in fullLookup) return null
+        if (System.currentTimeMillis() < directPausedUntil) {
+            YtDirect.lastProblem = "skipped: YouTube asked for a bot check a moment ago"
+            return null
+        }
         val id = YtDirect.videoId(url) ?: return null
-        return try {
+        val p = try {
             YtDirect.player(id)
         } catch (e: Throwable) {
             Log.w("Engine", "direct look-up failed for $url: ${e.message}")
             null
         }
+        if (p == null && YtDirect.lastProblem?.startsWith("LOGIN_REQUIRED") == true) {
+            directPausedUntil = System.currentTimeMillis() + 30 * 60_000L
+        }
+        return p
     }
 
     private fun directInfo(url: String): Info? {
@@ -170,8 +183,26 @@ object Engine {
             addOption("--no-warnings")
             addOption("--extractor-args", args)
         }
-        // (Until 1.6.3 a "quick" yt-dlp run with the VR client came first. YouTube now refuses that client,
-        // so it only cost a second Python start. The instant way is YtDirect; this is the fallback.)
+        // The engine kept running (WarmEngine): no Python start, no loading yt-dlp – only YouTube's part.
+        val ctx = appContext
+        if (ctx != null) {
+            kotlinx.coroutines.withTimeoutOrNull(8_000) { startupCheck.await() }
+            val args = listOf(
+                "-f", format, "--no-playlist", "--no-warnings", "--extractor-args", FULL,
+            ) + (cacheDir?.let { listOf("--cache-dir", it) } ?: emptyList()) +
+                listOf("--js-runtimes", "quickjs:" + WarmEngine.quickJs(ctx).absolutePath, url)
+            try {
+                updateLock.withLock { } // if yt-dlp is being updated right now, wait for it
+                val out = WarmEngine.extract(args)
+                return out to parse(out)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: WarmEngine.YtDlpError) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w("Engine", "warm engine not used: ${e.message}")
+            }
+        }
         val out = run(request(FULL), "$id-${System.nanoTime()}")
         return out to parse(out)
     }
@@ -438,6 +469,7 @@ object Engine {
                 YtDirect.refresh(context)
                 if (status == YoutubeDL.UpdateStatus.DONE) {
                     forgetAll() // links from the old version may be refused
+                    WarmEngine.restart()
                     "Updated to ${_version.value}"
                 } else {
                     "Already up to date (${_version.value})"
