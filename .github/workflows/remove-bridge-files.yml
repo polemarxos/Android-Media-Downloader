@@ -1,0 +1,25 @@
+name: Remove old MusicDownloader files
+
+# Run by hand (Actions → "Remove old MusicDownloader files" → Run workflow).
+# Deletes the MusicDownloader-*.apk bridge copies from releases 1.6.0 and newer.
+# Releases 1.0.0–1.5.4 keep theirs (they are those versions' only APKs).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the bridge files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for v in 1.6.0 1.6.1 1.6.2 1.6.3 1.6.4 1.6.5 1.6.6 1.7.0 1.7.1 1.7.2 1.8.0; do
+            for f in MusicDownloader.apk MusicDownloader-arm64-v8a.apk MusicDownloader-armeabi-v7a.apk MusicDownloader-x86_64.apk; do
+              if gh release delete-asset "v$v" "$f" -R "$REPO" -y 2>/dev/null; then echo "deleted v$v/$f"; else echo "not there: v$v/$f"; fi
+            done
+          done
