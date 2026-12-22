@@ -35,7 +35,7 @@ Download the APK from the [latest release](../../releases/latest):
 | `MediaDownloader.apk` | every phone (bigger download) |
 | `MediaDownloader-x86_64.apk` | emulators, Chromebooks |
 
-The `MusicDownloader-*.apk` files in each release are only for phones with a version before 1.6.0: since 1.6.0 the package name is `com.polemarxos.mediadownloader` (before: `com.polemarxos.musicdownloader`). Old versions update to that file by themselves, which then installs the new app, hands over the settings, downloads list and followed playlists, and offers to remove the old copy.
+Since 1.6.0 the package name is `com.polemarxos.mediadownloader` (before: `com.polemarxos.musicdownloader`).
 
 Open the file on your phone and allow installing from your browser / file manager when Android asks. Android 7.0 or newer. It's also in the Agora app store (Applications tab).
 
