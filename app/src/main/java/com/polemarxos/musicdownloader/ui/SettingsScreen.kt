@@ -166,6 +166,7 @@ fun SettingsSheet(vm: MainViewModel, onClose: () -> Unit) {
                                 "Songs: ${MusicStore.folderLabel(null)}\nVideos: ${MusicStore.videoFolderLabel(null)}") { folderDialog = true }
                             Toggle(Icons.Rounded.Wifi, "Only on Wi-Fi", "Wait for Wi-Fi before downloading", vm.wifiOnly, vm::changeWifiOnly)
                             Choice(Icons.Rounded.Layers, "Downloads at the same time", parallel, vm.parallelDownloads, vm::changeParallelDownloads)
+                            YouTubeAccountRows { icon, title, subtitle, onClick -> SettingRow(icon, title, subtitle, onClick = onClick) }
                         }
                     }
                     item {

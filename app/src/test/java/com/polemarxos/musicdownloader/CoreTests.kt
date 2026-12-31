@@ -658,3 +658,17 @@ class TimedLyricsTest {
         assertEquals("Words", com.polemarxos.musicdownloader.engine.Lyrics("Words", "not timed").forFile)
     }
 }
+
+class YouTubeAccountTest {
+    @Test fun cookiesFileForYtDlp() {
+        val a = com.polemarxos.musicdownloader.engine.YouTubeAccount
+        val text = a.netscape(listOf(".youtube.com" to "SAPISID=abc/def; LOGIN_INFO=x=y; empty=", ".google.com" to ""), now = 1_000_000_000_000)
+        val lines = text.lines().filter { it.isNotBlank() && !it.startsWith("#") }
+        assertEquals(3, lines.size)
+        assertEquals(listOf(".youtube.com", "TRUE", "/", "TRUE", "1031536000", "SAPISID", "abc/def"), lines[0].split('\t'))
+        assertEquals("x=y", lines[1].split('\t')[6])
+        assertTrue(text.startsWith("# Netscape HTTP Cookie File"))
+        assertTrue(a.looksValid(text))
+        assertFalse(a.looksValid("# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t1\ta\tb\n"))
+    }
+}

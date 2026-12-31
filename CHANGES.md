@@ -1,5 +1,10 @@
 # Changes
 
+## 1.9.0
+- New: Settings → Downloads → Sign in to YouTube. When YouTube asks to "confirm you're not a bot", downloads (and playing, if needed) can use your sign-in. It is kept only inside the app and used only when YouTube asks. A spare Google account is best – YouTube may flag accounts used for downloading.
+- If Google doesn't allow signing in inside the app, you can import a cookies.txt file from a browser instead.
+- A download that fails because of the bot check now says so plainly and tells you how to fix it.
+
 ## 1.8.1
 - Fixed: downloads could fail where playing worked. Downloads now ask YouTube the same quick way as playing (no player code), and only use the slower way if YouTube says no.
 - Download results and errors (with YouTube's reason) are shown in Settings → About → Debug log.

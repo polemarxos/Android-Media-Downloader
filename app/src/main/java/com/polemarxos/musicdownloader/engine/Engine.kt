@@ -188,6 +188,10 @@ object Engine {
     /** How the last engine look-up of a link was done (for the debug log). */
     private val routes = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    /** The user's YouTube sign-in, only for yt-dlp's normal way (the quick way doesn't use it). */
+    private fun cookiesFor(extractorArgs: String?): String? =
+        if (extractorArgs == NO_JS || extractorArgs == DOWNLOAD_NO_JS) null else YouTubeAccount.cookiesPath(appContext)
+
     private fun isBotCheck(e: Throwable) =
         (e.message ?: "").let { "not a bot" in it || "LOGIN_REQUIRED" in it || "Sign in to confirm" in it }
 
@@ -209,6 +213,7 @@ object Engine {
             if (warm && ctx != null) {
                 val args = listOf("-f", format, "--no-playlist", "--no-warnings", "--extractor-args", extractorArgs) +
                     (cacheDir?.let { listOf("--cache-dir", it) } ?: emptyList()) +
+                    (cookiesFor(extractorArgs)?.let { listOf("--cookies", it) } ?: emptyList()) +
                     listOf("--js-runtimes", "quickjs:" + WarmEngine.quickJs(ctx).absolutePath, url)
                 try {
                     return WarmEngine.extract(args)
@@ -221,7 +226,7 @@ object Engine {
                     warm = false
                 }
             }
-            return run(request(extractorArgs), "$id-${System.nanoTime()}")
+            return run(request(extractorArgs).apply { cookiesFor(extractorArgs)?.let { addOption("--cookies", it) } }, "$id-${System.nanoTime()}")
         }
 
         // 1. Without YouTube's player code (quick): skipped for a while after YouTube refused it.
@@ -515,15 +520,23 @@ object Engine {
             }
         }
         if (!done) {
+            val cookies = cookiesFor(null)
             try {
-                run(request(null), item.id, progress)
-                logPlay(what, item.track.url, t0, "player code solved")
+                run(request(null).apply { cookies?.let { addOption("--cookies", it) } }, item.id, progress)
+                logPlay(what, item.track.url, t0, if (cookies != null) "player code solved, signed in" else "player code solved")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: YoutubeDL.CanceledException) {
                 throw e
             } catch (e: Throwable) {
-                logPlay(what, item.track.url, t0, "FAILED: ${e.message?.take(200)}")
+                logPlay(what, item.track.url, t0, "FAILED${if (cookies != null) " (signed in)" else ""}: ${e.message?.take(200)}")
+                if (isBotCheck(e)) {
+                    throw RuntimeException(
+                        if (cookies == null) "YouTube asks to confirm you're not a bot. Sign in under Settings → YouTube account (a spare Google account is best), then tap Retry."
+                        else "YouTube still asks to confirm you're not a bot, even signed in. Try again later, or sign in again under Settings → YouTube account.",
+                        e,
+                    )
+                }
                 throw e
             }
         }
