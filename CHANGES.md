@@ -1,5 +1,9 @@
 # Changes
 
+## 1.8.1
+- Fixed: downloads could fail where playing worked. Downloads now ask YouTube the same quick way as playing (no player code), and only use the slower way if YouTube says no.
+- Download results and errors (with YouTube's reason) are shown in Settings → About → Debug log.
+
 ## 1.8.0
 - Lyrics that follow the music: downloaded songs now get timed lyrics in the file (when they exist), so the current line is highlighted while the song plays – in this app and in most other music players. Tap a line to jump there.
 - Songs you downloaded before get their timed lyrics the first time they play; they are saved into the song after it finishes (nothing extra on your phone).

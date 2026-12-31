@@ -179,6 +179,9 @@ object Engine {
     /** yt-dlp with only the client that needs no player code (YouTube's player code is very slow in QuickJS). */
     private const val NO_JS = "youtube:player_client=visionos;skip=dash,hls,translated_subs"
 
+    /** Downloads: same client, but with all formats (a download may want the best DASH audio/video). */
+    private const val DOWNLOAD_NO_JS = "youtube:player_client=visionos"
+
     /** After YouTube refuses the no-player-code way, it is skipped for a while (it would only cost time). */
     @Volatile private var noJsPausedUntil = 0L
 
@@ -478,15 +481,52 @@ object Engine {
         // compressed, trimmed or tagged when the app stopped) is thrown away and done again.
         if (workDir.listFiles().orEmpty().none { it.name.endsWith(".part") || it.name.endsWith(".ytdl") }) workDir.deleteRecursively()
         workDir.mkdirs()
-        val req = YoutubeDLRequest(item.track.url)
-        if (item.video) {
-            req.addCommands(YtDlpArgs.buildVideo(item.track, workDir.absolutePath, settings.videoMaxHeight.takeIf { it > 0 },
-                settings.videoCompatible, settings.subtitles, settings.autoSubtitles))
-        } else {
-            req.addCommands(YtDlpArgs.build(item.track, settings.format, workDir.absolutePath,
-                split = !item.chapters.isNullOrEmpty(), quality = settings.audioQuality))
+        fun request(extractorArgs: String?) = YoutubeDLRequest(item.track.url).apply {
+            if (item.video) {
+                addCommands(YtDlpArgs.buildVideo(item.track, workDir.absolutePath, settings.videoMaxHeight.takeIf { it > 0 },
+                    settings.videoCompatible, settings.subtitles, settings.autoSubtitles))
+            } else {
+                addCommands(YtDlpArgs.build(item.track, settings.format, workDir.absolutePath,
+                    split = !item.chapters.isNullOrEmpty(), quality = settings.audioQuality))
+            }
+            extractorArgs?.let { addOption("--extractor-args", it) }
         }
-        run(req, item.id, progress)
+        val what = if (item.video) "download video" else "download song"
+        val t0 = System.nanoTime()
+        // Like playing: first the way without YouTube's player code (fast, and it works where YouTube asks
+        // for a bot check), then yt-dlp's normal way if YouTube refuses that.
+        val youTube = Links.isYouTube(item.track.url) || item.track.url.startsWith("ytsearch")
+        var done = false
+        if (youTube && System.currentTimeMillis() >= noJsPausedUntil) {
+            try {
+                run(request(DOWNLOAD_NO_JS), item.id, progress)
+                done = true
+                logPlay(what, item.track.url, t0, "no player code")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: YoutubeDL.CanceledException) {
+                throw e
+            } catch (e: Throwable) {
+                if (isBotCheck(e)) noJsPausedUntil = System.currentTimeMillis() + 30 * 60_000L
+                Log.w("Engine", "download without player code failed: ${e.message}")
+                note("$what: quick way failed (${e.message?.take(150)}), trying the normal way")
+                // Start the normal way clean (other formats may have been picked).
+                workDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
+            }
+        }
+        if (!done) {
+            try {
+                run(request(null), item.id, progress)
+                logPlay(what, item.track.url, t0, "player code solved")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: YoutubeDL.CanceledException) {
+                throw e
+            } catch (e: Throwable) {
+                logPlay(what, item.track.url, t0, "FAILED: ${e.message?.take(200)}")
+                throw e
+            }
+        }
         val wanted = if (item.video) YtDlpArgs.videoExtensions else YtDlpArgs.audioExtensions
         val files = workDir.listFiles().orEmpty().filter { it.isFile && it.extension.lowercase() in wanted }
         if (files.isEmpty()) throw RuntimeException("yt-dlp finished but no ${if (item.video) "video" else "audio"} file was made")
